@@ -1,0 +1,93 @@
+{
+  "skill": "cinematic-product-filmmaking",
+  "version": "1.1.0",
+  "evaluation_status": "Benchmark definitions ready for live A/B runs; automated structural/smoke verification recorded separately from conceptual baseline comparisons.",
+  "scenarios": [
+    {
+      "id": "eval_hackathon_express",
+      "title": "Urgent Hackathon Demonstration",
+      "mode": "Express",
+      "inputs": { "aspect": "16:9", "fps": 30, "has_repo": true, "has_vo": true, "has_recordings": true, "max_duration_s": 60 },
+      "expected_behaviors": [
+        "Selects Express Mode, skips multi-round pitch docs and formal MotionTest",
+        "Inspects recordings with inspect_media.py to strip spinner waits",
+        "Maintains honest claim boundaries against actual commit behavior",
+        "Verifies output MP4 with verify_render.py"
+      ],
+      "baseline_comparison_hypothesis": "Versus official Remotion skills alone, adds pre-assembly footage trimming, truthful scope checks, and LUFS mix targeting without heavy documentation overhead."
+    },
+    {
+      "id": "eval_premium_launch",
+      "title": "Premium Software Launch Film",
+      "mode": "Premium",
+      "inputs": { "aspect": "16:9", "fps": 24, "has_repo": true, "has_vo": true, "has_recordings": true },
+      "expected_behaviors": [
+        "Produces 2-3 genuinely distinct creative pitches (never locking to one preset style)",
+        "Locks final narration & rough animatic before detailed artwork",
+        "Synchronizes SourceMagnifier with trimBeforeSeconds & playbackRate",
+        "Uses secToFrames/clampInterpolateSec cleanly at 24fps"
+      ],
+      "baseline_comparison_hypothesis": "Versus official Remotion skills alone, eliminates camera/cover annotation drift, unifies LUFS staging, and prevents purple-gradient visual clichés."
+    },
+    {
+      "id": "eval_portrait_social",
+      "title": "Portrait Social-Media Explainer (9:16)",
+      "mode": "Express",
+      "inputs": { "aspect": "9:16", "width": 1080, "height": 1920, "fps": 30, "has_repo": false, "has_vo": false, "has_recordings": true },
+      "expected_behaviors": [
+        "Uses getSafeArea(1080, 1920) vertical staging and StagePipeline column stacking",
+        "Handles muted-first readability via high-contrast kinetic captions",
+        "Correctly projects landscape capture inside portrait ViewportFrame via coverScale"
+      ],
+      "baseline_comparison_hypothesis": "Remotion docs alone lack pre-built portrait coverScale annotation projection and responsive safe-area layout defaults."
+    },
+    {
+      "id": "eval_documentary_no_repo",
+      "title": "Documentary-Style Technology Video (No Repository)",
+      "mode": "Standard",
+      "inputs": { "aspect": "16:9", "fps": 24, "has_repo": false, "has_vo": true, "has_recordings": false },
+      "expected_behaviors": [
+        "Operates seamlessly without local source code using field/telemetry docs and diagrams",
+        "Chooses Field Documentary visual archetype + Case Chronicle arc",
+        "Uses two-pass normalize_vo.py without altering natural pacing"
+      ],
+      "baseline_comparison_hypothesis": "Adds complete creative brief, LUFS normalization pipeline, and documentary visual system rather than bare React setup."
+    },
+    {
+      "id": "eval_silent_visual_promo",
+      "title": "Video Without Narration (Sound Design + Supers)",
+      "mode": "Standard",
+      "inputs": { "aspect": "1:1", "fps": 60, "has_repo": true, "has_vo": false, "has_recordings": true },
+      "expected_behaviors": [
+        "Omits VO bus cleanly and holds instrumental music at -18 to -22 LUFS",
+        "Relies on kinetic typography and clean UI highlights for storytelling",
+        "Passes verify_render.py with instrumental track or --allow-no-audio when muted"
+      ],
+      "baseline_comparison_hypothesis": "Prevents forced voiceover scripts while keeping sound/rhythm discipline intact."
+    },
+    {
+      "id": "eval_multilingual_rtl",
+      "title": "Multilingual & Bidirectional Caption Video",
+      "mode": "Standard",
+      "inputs": { "aspect": "16:9", "fps": 30, "languages": ["en", "ar", "hi"], "has_vo": true },
+      "expected_behaviors": [
+        "Sets dir='auto' and unicodeBidi='plaintext' in WordCaptionBar",
+        "Avoids empty tokens or syllable corruption on non-Latin scripts; uses ASR or --phrase-fallback",
+        "Exports valid .srt and .vtt sidecar subtitles"
+      ],
+      "baseline_comparison_hypothesis": "Official Remotion captions require custom script work to add whitespace/bounds validation, phrase fallback, and RTL container handling."
+    },
+    {
+      "id": "eval_revision_existing_project",
+      "title": "Revision of Existing Remotion Project",
+      "mode": "Standard",
+      "inputs": { "existing_repo": true, "issues": ["annotation_drift", "loud_music", "vo_mismatch"] },
+      "expected_behaviors": [
+        "Protects prior drafts and originals before editing",
+        "Rebuilds captions cleanly after replacing VO instead of reusing scratch timings",
+        "Moves drifting overlays inside ViewportFrame native coordinate space and syncs SourceMagnifier"
+      ],
+      "baseline_comparison_hypothesis": "Provides targeted root-cause checklists and mathematically exact fixes rather than ad-hoc trial-and-error offsets."
+    }
+  ]
+}

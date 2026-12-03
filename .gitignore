@@ -1,0 +1,47 @@
+# Environments, credentials & secrets
+.env
+.env.*
+*.pem
+*.key
+*.p12
+credentials*.json
+*secret*
+
+# Node / Remotion dependencies & caches
+node_modules/
+.remotion/
+.webpack-cache/
+bundle/
+dist/
+build/
+
+# Python caches & virtualenvs
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+
+# Rendered videos, raw recordings, audio stems & archives
+out/
+recordings/
+*.mp4
+*.mov
+*.mkv
+*.webm
+*.avi
+*.wav
+*.mp3
+*.m4a
+*.aac
+*.flac
+*.ogg
+*.zip
+*.tar.gz
+
+# OS & editor clutter
+.DS_Store
+Thumbs.db
+desktop.ini
+*.log
+*.tmp

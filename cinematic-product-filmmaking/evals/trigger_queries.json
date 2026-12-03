@@ -1,0 +1,138 @@
+{
+  "skill": "cinematic-product-filmmaking",
+  "version": "1.1.0",
+  "queries": [
+    {
+      "id": "trig_01",
+      "should_trigger": true,
+      "category": "hackathon_demo",
+      "query": "We only have 6 hours left before hackathon judging. Help me turn our CLI + React recordings into a sharp 60s demo video in Remotion with clean callouts and music."
+    },
+    {
+      "id": "trig_02",
+      "should_trigger": true,
+      "category": "launch_film",
+      "query": "Let's plan and build a flagship 90-second software launch film for our developer platform, starting from creative direction, storyboard, narration script, and full Remotion assembly."
+    },
+    {
+      "id": "trig_03",
+      "should_trigger": true,
+      "category": "portrait_social",
+      "query": "Create a 25-second 1080x1920 vertical promo reel for Instagram/Shorts showing how our scheduling tool handles timezone conflicts using kinetic type and cropped screen captures."
+    },
+    {
+      "id": "trig_04",
+      "should_trigger": true,
+      "category": "documentary_explainer",
+      "query": "Direct a calm documentary-style explainer about our offline solar microgrid controller—no Git repo to inspect yet, just field photos, telemetry diagrams, and narration."
+    },
+    {
+      "id": "trig_05",
+      "should_trigger": true,
+      "category": "no_narration",
+      "query": "Make a muted-first 30s square product showcase for our website hero using synchronized sound design, bold editorial titles, and live product screen captures with zero voiceover."
+    },
+    {
+      "id": "trig_06",
+      "should_trigger": true,
+      "category": "multilingual",
+      "query": "Produce an explainer video in Remotion featuring mixed English and Arabic/Hindi captions, normalized human voice tracks, and SRT/WebVTT sidecar subtitles."
+    },
+    {
+      "id": "trig_07",
+      "should_trigger": true,
+      "category": "revision_existing",
+      "query": "My existing Remotion film has drifting highlight boxes over zoomed screen recordings and my background music buries the new voiceover. Inspect and fix the timeline and annotations."
+    },
+    {
+      "id": "trig_08",
+      "should_trigger": true,
+      "category": "startup_pitch",
+      "query": "Help us craft a crisp investor pitch video combining market problem typography, animated architecture diagrams, and real product footage synced at 24fps."
+    },
+    {
+      "id": "trig_09",
+      "should_trigger": true,
+      "category": "motion_graphics_no_footage",
+      "query": "Build an animated technical concept video purely from SVG vector schematics and custom motion graphics before we record any live product UI."
+    },
+    {
+      "id": "trig_10",
+      "should_trigger": true,
+      "category": "footage_audit",
+      "query": "Audit these four raw screen recordings to cut slow loading spinners, check if any PII leaked, measure exact timestamps, and stitch them into a cohesive product walkthrough."
+    },
+    {
+      "id": "trig_11",
+      "should_trigger": true,
+      "category": "audio_caption_pipeline",
+      "query": "Normalize my eight studio voiceover WAV files without losing pauses, compute music ducking levels cleanly, and build word-synced captions for our Remotion composition."
+    },
+    {
+      "id": "trig_12",
+      "should_trigger": true,
+      "category": "pre_export_qa",
+      "query": "Run a final render QA check on our exported launch MP4 for resolution, LUFS range, black frames, clipping, and full stream decoding."
+    },
+    {
+      "id": "no_trig_01",
+      "should_trigger": false,
+      "category": "web_app_ui",
+      "query": "Build a responsive pricing page and checkout modal for our SaaS web app using Tailwind CSS and React."
+    },
+    {
+      "id": "no_trig_02",
+      "should_trigger": false,
+      "category": "backend_api",
+      "query": "Fix the PostgreSQL race condition in our FastAPI order-confirmation webhook endpoint and add pytest coverage."
+    },
+    {
+      "id": "no_trig_03",
+      "should_trigger": false,
+      "category": "chrome_extension",
+      "query": "Create a Manifest V3 Chrome extension that highlights code blocks on GitHub PR pages."
+    },
+    {
+      "id": "no_trig_04",
+      "should_trigger": false,
+      "category": "android_app",
+      "query": "Add a Jetpack Compose bottom sheet to my Android Kotlin app and preview it in Android Studio."
+    },
+    {
+      "id": "no_trig_05",
+      "should_trigger": false,
+      "category": "postman_api_test",
+      "query": "Run our Postman collection contract tests against staging and inspect why the 409 conflict assertion fails."
+    },
+    {
+      "id": "no_trig_06",
+      "should_trigger": false,
+      "category": "simple_ffmpeg_cli",
+      "query": "What ffmpeg command converts a single MOV file to a compressed GIF at 12fps?"
+    },
+    {
+      "id": "no_trig_07",
+      "should_trigger": false,
+      "category": "figma_handoff",
+      "query": "Inspect this Figma frame URL and generate clean SwiftUI button components with Code Connect mappings."
+    },
+    {
+      "id": "no_trig_08",
+      "should_trigger": false,
+      "category": "data_science_script",
+      "query": "Write a pandas script to clean duplicate rows from this quarterly sales CSV and plot a matplotlib bar chart."
+    },
+    {
+      "id": "no_trig_09",
+      "should_trigger": false,
+      "category": "canva_static_poster",
+      "query": "Check if our Canva event flyer matches our company brand kit fonts and colors."
+    },
+    {
+      "id": "no_trig_10",
+      "should_trigger": false,
+      "category": "bug_fix_general",
+      "query": "Why does `npm run build` throw TypeScript TS2339 on `UserSession.expiresAt` in src/auth.ts?"
+    }
+  ]
+}
