@@ -39,8 +39,8 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install FFmpeg & Pillow (Ubuntu)
-        if: runner.os == 'Ubuntu'
+      - name: Install FFmpeg & Pillow (Linux)
+        if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends ffmpeg
@@ -59,7 +59,7 @@ jobs:
           ffprobe -version
 
       - name: Compile-check Python utilities
-        run: python -m py_compile skills/cinematic-product-filmmaking/scripts/*.py
+        run: python -m compileall -q skills/cinematic-product-filmmaking/scripts
 
       - name: Run unit, link, portability & synthetic media regression suite
         run: python -B -m unittest discover -s skills/cinematic-product-filmmaking/tests -p "test_*.py" -v
@@ -68,6 +68,7 @@ jobs:
         run: python -B skills/cinematic-product-filmmaking/evals/check_evals.py
 
       - name: Verify portable skill archive build
+        shell: bash
         run: |
           python -c "
           import tempfile, zipfile
