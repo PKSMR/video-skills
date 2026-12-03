@@ -1,0 +1,104 @@
+name: Validate Skill Package
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      run_remotion_ts_check:
+        description: "Run optional TypeScript check on Remotion primitives"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Validate (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install FFmpeg & Pillow (Ubuntu)
+        if: runner.os == 'Ubuntu'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg
+          python -m pip install --no-cache-dir pillow==11.0.0
+
+      - name: Install FFmpeg & Pillow (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          choco install ffmpeg-full -y --no-progress
+          python -m pip install --no-cache-dir pillow==11.0.0
+
+      - name: Verify FFmpeg & FFprobe available
+        run: |
+          ffmpeg -version
+          ffprobe -version
+
+      - name: Compile-check Python utilities
+        run: python -m py_compile skills/cinematic-product-filmmaking/scripts/*.py
+
+      - name: Run unit, link, portability & synthetic media regression suite
+        run: python -B -m unittest discover -s skills/cinematic-product-filmmaking/tests -p "test_*.py" -v
+
+      - name: Validate evaluation manifests
+        run: python -B skills/cinematic-product-filmmaking/evals/check_evals.py
+
+      - name: Verify portable skill archive build
+        run: |
+          python -c "
+          import tempfile, zipfile
+          from pathlib import Path
+          skill_dir = Path('skills/cinematic-product-filmmaking')
+          files = sorted(p for p in skill_dir.rglob('*') if p.is_file() and '__pycache__' not in p.parts)
+          with tempfile.TemporaryDirectory() as tmp:
+              zp = Path(tmp) / 'cinematic-product-filmmaking.zip'
+              with zipfile.ZipFile(zp, 'w', compression=zipfile.ZIP_DEFLATED) as zf:
+                  for f in files:
+                      zf.write(f, 'cinematic-product-filmmaking/' + f.relative_to(skill_dir).as_posix())
+              with zipfile.ZipFile(zp, 'r') as zf:
+                  assert zf.testzip() is None
+                  names = zf.namelist()
+                  assert 'cinematic-product-filmmaking/SKILL.md' in names
+          print(f'Verified portable archive: {len(files)} files')
+          "
+
+  optional-remotion-ts:
+    name: Optional Remotion TypeScript Check
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.run_remotion_ts_check == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install temporary Remotion peer types for tsc
+        run: |
+          mkdir -p /tmp/remotion-check && cd /tmp/remotion-check
+          npm init -y >/dev/null
+          npm install --no-audit --no-fund remotion@4.0.400 @remotion/media@4.0.400 react@19.0.0 @types/react@19.0.0 typescript@5.7.2
+      - name: Run TypeScript check
+        env:
+          REMOTION_WORKSPACE: /tmp/remotion-check
+        run: python -B skills/cinematic-product-filmmaking/tests/run_remotion_qa.py

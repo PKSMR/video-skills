@@ -1,0 +1,36 @@
+name: Bug report
+description: Report a script defect, installation issue, broken link, or Remotion primitive bug
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: Concise description of the unexpected behavior or installation error.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce
+      description: Commands, inputs, agent/OS environment, and exact command output.
+    validations:
+      required: true
+  - type: dropdown
+    id: environment
+    attributes:
+      label: Operating System & Agent
+      options:
+        - Windows + Antigravity
+        - macOS + Claude Code / Cursor
+        - Linux + Codex / Gemini CLI / OpenCode
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true

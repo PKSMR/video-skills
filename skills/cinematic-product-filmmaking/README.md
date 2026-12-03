@@ -1,6 +1,6 @@
-# Cinematic Product Filmmaking (`v1.1.0`)
+# Cinematic Product Filmmaking (`v1.2.0`)
 
-An end-to-end, production-hardened Antigravity & Agent Skills toolkit for directing, editing, animating, narrating, subtitling, and deterministically exporting Remotion product films, launch videos, hackathon demos, social reels, and technical explainers.
+An end-to-end, MIT-licensed Agent Skills toolkit for directing, editing, animating, narrating, subtitling, and deterministically exporting Remotion product films, launch videos, hackathon demos, social reels, and technical explainers.
 
 ---
 
@@ -56,3 +56,10 @@ python tests/run_remotion_qa.py
 2. **Validate in staging first:** Run the full `tests/` suite and `evals/check_evals.py` on an isolated copy.
 3. **Install or Rollback:** Atomically swap or restore the prior backed-up version (e.g., `cinematic-product-filmmaking.zip` for v1.0.0) into `~/.gemini/config/skills/cinematic-product-filmmaking/`.
 4. **Never auto-modify globally:** Keep post-project refinements in proposal notes until reviewed and approved by the user.
+
+---
+
+## License
+
+Released under the [MIT License](LICENSE).
+

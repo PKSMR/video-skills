@@ -1,4 +1,4 @@
-"""Remotion TypeScript verification and real short multi-aspect smoke render runner.
+"""Remotion TypeScript verification and multi-aspect smoke + frame-sync verification runner.
 
 Usage:
   $env:REMOTION_WORKSPACE="<path-to-remotion-project>"
@@ -10,9 +10,11 @@ from __future__ import annotations
 
 import json
 import os
+import struct
 import subprocess
 import sys
 import tempfile
+import zlib
 from pathlib import Path
 
 SKILL_ROOT = Path(__file__).resolve().parents[1]
@@ -26,6 +28,29 @@ def resolve_workspace() -> Path | None:
     if (Path.cwd() / "node_modules" / "remotion").exists():
         return Path.cwd()
     return None
+
+
+def solid_png(w: int, h: int, rgb: tuple[int, int, int]) -> bytes:
+    row = b"\x00" + (bytes(rgb) * w)
+    raw = row * h
+    def ck(tag: bytes, d: bytes) -> bytes:
+        return struct.pack(">I", len(d)) + tag + d + struct.pack(">I", zlib.crc32(tag + d) & 0xFFFFFFFF)
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + ck(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
+        + ck(b"IDAT", zlib.compress(raw, 1))
+        + ck(b"IEND", b"")
+    )
+
+
+def sample_png_rgb(path: Path, x: int, y: int) -> tuple[int, int, int] | None:
+    try:
+        from PIL import Image
+        with Image.open(path) as im:
+            px = im.convert("RGB").getpixel((x, y))
+            return int(px[0]), int(px[1]), int(px[2])
+    except ImportError:
+        return None
 
 
 def main() -> int:
@@ -66,7 +91,7 @@ def main() -> int:
             }, indent=2),
             encoding="utf-8",
         )
-        print("[1/2] Type-checking all Remotion primitives & examples...")
+        print("[1/3] Type-checking all Remotion primitives & examples...")
         r_tsc = subprocess.run([str(tsc), "-p", str(tsconfig)], capture_output=True, text=True)
         if r_tsc.returncode != 0:
             print(r_tsc.stdout, r_tsc.stderr, file=sys.stderr)
@@ -82,23 +107,20 @@ def main() -> int:
         pub_dir = t / "public"
         pub_dir.mkdir(parents=True, exist_ok=True)
 
-        # Generate a tiny 1440x900 1.0s clip to test ViewportFrame + SourceMagnifier at runtime (via image2pipe png)
-        import struct, zlib
-        def solid_png(w: int, h: int, rgb: tuple[int, int, int]) -> bytes:
-            raw = (b"\x00" + (bytes(rgb) * w)) * h
-            def ck(tag: bytes, d: bytes) -> bytes:
-                return struct.pack(">I", len(d)) + tag + d + struct.pack(">I", zlib.crc32(tag + d) & 0xFFFFFFFF)
-            return b"\x89PNG\r\n\x1a\n" + ck(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) + ck(b"IDAT", zlib.compress(raw, 1)) + ck(b"IEND", b"")
-
+        # Build a FRAME-VARYING 1440x900 30fps clip (unique distinct RGB color per frame index f=0..29)
+        frame_colors = [
+            (min(250, (f * 37 + 30) % 240), min(250, (f * 67 + 50) % 240), min(250, (240 - f * 7) % 240))
+            for f in range(30)
+        ]
         synth_clip = pub_dir / "demo_clip.mp4"
-        png_frame = solid_png(1440, 900, (30, 58, 138))
+        pipe_bytes = b"".join(solid_png(1440, 900, c) for c in frame_colors)
         subprocess.run([
             str(ffmpeg_exe), "-y", "-v", "error", "-f", "image2pipe", "-c:v", "png",
             "-framerate", "30", "-i", "pipe:0",
             "-c:v", "libx264", "-pix_fmt", "yuv420p", str(synth_clip),
-        ], input=png_frame * 30, check=True)
+        ], input=pipe_bytes, check=True)
 
-        print("[2/2] Running real short Remotion smoke renders (16:9 @ 24fps, 9:16 @ 30fps, 1:1 @ 60fps)...")
+        print("[2/3] Running multi-aspect Remotion smoke renders (16:9 @ 24fps, 9:16 @ 30fps, 1:1 @ 60fps)...")
         prim_dir = (SKILL_ROOT / "assets" / "remotion-primitives").as_posix()
         ex_dir = (SKILL_ROOT / "examples").as_posix()
         smoke_root = t / "Root.tsx"
@@ -140,24 +162,24 @@ const PortraitVideoDemo: React.FC = () => (
             trimBeforeSeconds={{0.1}}
             playbackRate={{1.5}}
             viewportBounds={{{{ width: 960, height: 720 }}}}
-            durationInFrames={{6}}
+            durationInFrames={{8}}
           />
         }}
       >
         <TrackedAnnotation
-          x={{520}}
-          y={{340}}
-          width={{260}}
-          height={{120}}
+          x={{220}}
+          y={{240}}
+          width={{240}}
+          height={{100}}
           sourceBounds={{{{ width: 1440, height: 900 }}}}
           label="TARGET"
-          durationInFrames={{6}}
+          durationInFrames={{8}}
         />
       </ViewportFrame>
     </div>
     <WordCaptionBar
       dir="auto"
-      lines={{[{{ startFrame: 0, endFrame: 6, words: [{{ text: "مرحبا", startFrame: 0, endFrame: 3 }}, {{ text: "Telemetry", startFrame: 3, endFrame: 6, emphasis: true }}] }}]}}
+      lines={{[{{ startFrame: 0, endFrame: 8, words: [{{ text: "مرحبا", startFrame: 0, endFrame: 4 }}, {{ text: "Telemetry", startFrame: 4, endFrame: 8, emphasis: true }}] }}]}}
     />
   </div>
 );
@@ -165,7 +187,7 @@ const PortraitVideoDemo: React.FC = () => (
 export const SmokeRoot: React.FC = () => (
   <>
     <Composition id="SmokeLandscape" component={{MultiFormatDemo}} durationInFrames={{6}} fps={{24}} width={{1280}} height={{720}} />
-    <Composition id="SmokePortrait" component={{PortraitVideoDemo}} durationInFrames={{6}} fps={{30}} width={{1080}} height={{1920}} />
+    <Composition id="SmokePortrait" component={{PortraitVideoDemo}} durationInFrames={{8}} fps={{30}} width={{1080}} height={{1920}} />
     <Composition id="SmokeSquare" component={{MultiFormatDemo}} durationInFrames={{6}} fps={{60}} width={{1080}} height={{1080}} />
   </>
 );
@@ -195,10 +217,10 @@ Config.overrideWebpackConfig((cfg) => ({{
             f"--config={smoke_cfg}", f"--public-dir={pub_dir}", f"--out-dir={bundle_dir}",
         ], cwd=str(ws), check=True)
 
-        for comp_id, w, h, fps in [
-            ("SmokeLandscape", 1280, 720, 24),
-            ("SmokePortrait", 1080, 1920, 30),
-            ("SmokeSquare", 1080, 1080, 60),
+        for comp_id, w, h, fps, n_f in [
+            ("SmokeLandscape", 1280, 720, 24, 6),
+            ("SmokePortrait", 1080, 1920, 30, 8),
+            ("SmokeSquare", 1080, 1080, 60, 6),
         ]:
             out_mp4 = t / f"{comp_id}.mp4"
             subprocess.run([
@@ -209,10 +231,34 @@ Config.overrideWebpackConfig((cfg) => ({{
                 sys.executable, str(SCRIPTS / "verify_render.py"), str(out_mp4),
                 "--ffmpeg-dir", str(ff_dir),
                 "--expected-width", str(w), "--expected-height", str(h),
-                "--expected-fps", str(fps), "--expected-frames", "6",
+                "--expected-fps", str(fps), "--expected-frames", str(n_f),
                 "--allow-no-audio",
             ], check=True)
             print(f"Verified smoke render: {comp_id} ({w}x{h} @ {fps}fps)")
+
+        print("[3/3] Verifying frame-varying SourceMagnifier synchronization at frames 2 and 6...")
+        # In SmokePortrait: sample after ViewportFrame entrance (> frame 1) so active video pixels render cleanly.
+        # Un-occluded ViewportFrame interior sample: (x=220, y=520); Magnifier interior center sample: (x=780, y=850)
+        rgb_pairs: list[tuple[int, tuple[int, int, int], tuple[int, int, int]]] = []
+        for f_idx in (2, 6):
+            still_png = t / f"still_{f_idx}.png"
+            subprocess.run([
+                "node", str(remotion_cli), "still", str(bundle_dir), "SmokePortrait", str(still_png),
+                f"--frame={f_idx}", f"--config={smoke_cfg}", "--quiet",
+            ], cwd=str(ws), check=True)
+            vp_rgb = sample_png_rgb(still_png, 220, 520)
+            mag_rgb = sample_png_rgb(still_png, 780, 850)
+            if vp_rgb is not None and mag_rgb is not None:
+                # YUV420p + composite blending near early frames allows minor rounding (<= 16 per channel)
+                max_delta = max(abs(a - b) for a, b in zip(vp_rgb, mag_rgb))
+                print(f"Frame {f_idx} sync check: Viewport={vp_rgb}, Magnifier={mag_rgb}, max_delta={max_delta}")
+                assert max_delta <= 16, f"Magnifier out of sync with ViewportFrame at frame {f_idx}!"
+                rgb_pairs.append((f_idx, vp_rgb, mag_rgb))
+        if len(rgb_pairs) == 2:
+            # Verify frames 2 and 6 render distinctly different source colors (proves real temporal playback progression)
+            frame_diff = max(abs(a - b) for a, b in zip(rgb_pairs[0][1], rgb_pairs[1][1]))
+            print(f"Temporal variation across frames 2 -> 6: delta={frame_diff}")
+            assert frame_diff >= 30, "Synthetic frame-varying footage did not advance visually between frames 2 and 6!"
 
     return 0
 

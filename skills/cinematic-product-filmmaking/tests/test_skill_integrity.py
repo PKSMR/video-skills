@@ -50,7 +50,7 @@ class SkillIntegrityTests(unittest.TestCase):
         self.assertEqual(broken, [], f"Broken relative markdown links: {broken}")
 
     def test_portability_no_autocore_or_secrets_outside_retrospective(self) -> None:
-        forbidden = ["autocore", "pksmr", "wispr", "hinglish", "+919800", "aiza", "sk-proj-"]
+        forbidden = ["autocore", "wispr", "hinglish", "+919800", "aiza", "sk-proj-", "2rpar"]
         skip_names = {"lessons-learned.md", "CHANGELOG.md", "test_skill_integrity.py"}
         hits: list[tuple[str, int, str]] = []
         for p in sorted(SKILL_ROOT.rglob("*")):

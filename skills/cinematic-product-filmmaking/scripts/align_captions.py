@@ -174,6 +174,16 @@ def validate_clause_and_map(
         raise ValueError(f"Invalid playback_rate ({playback_rate}) in clause '{clause.get('text', '')[:30]}'")
 
     gf = resolve_clause_global_offset_frames(clause, src_spec, fps)
+    if gf < 0:
+        raise ValueError(
+            f"Negative global timeline frame offset rejected ({gf}); verify scene_start_frame >= cumulative_overlap_frames."
+        )
+
+    trimmed_end_limit = src_duration
+    if "duration_s" in src_spec:
+        spec_end = trim_before + float(src_spec["duration_s"])
+        trimmed_end_limit = min(src_duration, spec_end) if src_duration is not None else spec_end
+
     asr_words = clause.get("asrWords")
     if asr_words is not None and len(asr_words) > 0:
         prev_end = -1.0
@@ -188,11 +198,15 @@ def validate_clause_and_map(
                 raise ValueError(f"Negative ASR timestamp rejected for '{w_txt}': [{ws}, {we}]")
             if we <= ws:
                 raise ValueError(f"Reversed or zero-length ASR interval rejected for '{w_txt}': [{ws}, {we}]")
+            if ws < trim_before - 1e-4:
+                raise ValueError(
+                    f"ASR word '{w_txt}' starts at {ws:.3f}s before trimmed clip start trim_before_s={trim_before:.3f}s."
+                )
             if ws < prev_end - 1e-4:
                 raise ValueError(f"Overlapping ASR words rejected near '{w_txt}': {ws} < prev_end {prev_end}")
-            if src_duration is not None and we > src_duration + 0.05:
+            if trimmed_end_limit is not None and we > trimmed_end_limit + 0.05:
                 raise ValueError(
-                    f"ASR timestamp {we:.3f}s exceeds source duration {src_duration:.3f}s for '{w_txt}'"
+                    f"ASR timestamp {we:.3f}s exceeds trimmed source bound {trimmed_end_limit:.3f}s for '{w_txt}'"
                 )
             prev_end = we
         return float(asr_words[0]["start"]), float(asr_words[-1]["end"]), gf
@@ -204,13 +218,10 @@ def validate_clause_and_map(
         raise ValueError(f"Non-finite clause bounds [{t0}, {t1}]")
     if t0 < 0 or t1 <= t0:
         raise ValueError(f"Invalid or reversed clause interval [{t0}, {t1}]")
-    effective_limit = src_duration
-    if "duration_s" in src_spec and src_duration is not None:
-        effective_limit = min(src_duration, float(src_spec["duration_s"]))
-    elif "duration_s" in src_spec:
-        effective_limit = float(src_spec["duration_s"])
-    if effective_limit is not None and t1 > effective_limit + 0.05:
-        raise ValueError(f"Clause t1={t1:.3f}s exceeds available source duration {effective_limit:.3f}s.")
+    if t0 < trim_before - 1e-4:
+        raise ValueError(f"Clause t0={t0:.3f}s falls before trim_before_s={trim_before:.3f}s.")
+    if trimmed_end_limit is not None and t1 > trimmed_end_limit + 0.05:
+        raise ValueError(f"Clause t1={t1:.3f}s exceeds trimmed source bound {trimmed_end_limit:.3f}s.")
     return t0, t1, gf
 
 
@@ -512,6 +523,18 @@ def main() -> int:
         return fail("ALIGNMENT_VALIDATION_FAILED", str(exc))
 
     for i in range(len(lines) - 1):
+        if lines[i + 1]["startFrame"] < lines[i]["startFrame"]:
+            return fail(
+                "OUT_OF_ORDER_CLAUSES",
+                f"Clauses out of chronological order at index {i + 1}: "
+                f"startFrame {lines[i + 1]['startFrame']} < previous {lines[i]['startFrame']}.",
+            )
+        # Tolerate tiny 3-frame tail hold padding between sequential lines, reject genuine multi-frame overlaps
+        if lines[i]["endFrame"] - 3 > lines[i + 1]["startFrame"]:
+            return fail(
+                "OVERLAPPING_CLAUSES",
+                f"Clause {i} overlaps clause {i + 1}: endFrame {lines[i]['endFrame']} > next startFrame {lines[i + 1]['startFrame']}.",
+            )
         if lines[i]["endFrame"] >= lines[i + 1]["startFrame"]:
             lines[i]["endFrame"] = max(lines[i]["startFrame"] + 1, lines[i + 1]["startFrame"] - 1)
             last_w = lines[i]["words"][-1]

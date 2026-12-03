@@ -1,0 +1,19 @@
+name: Feature or technique proposal
+description: Propose a new filmmaking technique, component improvement, agent support, or skill
+title: "[Proposal]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Workflow gap or opportunity
+      description: Describe the real video-production scenario where this improvement helps.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed change & evidence
+      description: Outline how it stays portable, non-destructive, and tested (or explicitly mark experimental).
+    validations:
+      required: true

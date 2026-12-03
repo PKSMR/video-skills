@@ -246,7 +246,7 @@ class ScriptRegressionTests(unittest.TestCase):
             words = json.loads(r_short.stdout)[0]["words"]
             self.assertTrue(all(w["text"] != "" for w in words))
 
-            # Case C: Reject negative ASR timestamp, reversed interval, and out-of-duration overrun
+            # Case C: Reject negative ASR, reversed interval, out-of-duration overrun, negative gf, trimmed out-of-bounds, and out-of-order clauses
             for bad_word in [
                 {"word": "Neg", "start": -0.1, "end": 0.3},
                 {"word": "Rev", "start": 0.6, "end": 0.4},
@@ -261,6 +261,46 @@ class ScriptRegressionTests(unittest.TestCase):
                 mb.write_text(json.dumps(bad_m), encoding="utf-8")
                 rb = subprocess.run([sys.executable, str(SCRIPTS / "align_captions.py"), str(mb), *ff_args()], capture_output=True)
                 self.assertNotEqual(rb.returncode, 0, f"Should have rejected invalid word {bad_word}")
+
+            # Case D: Reject negative global frame offset & words outside trim_before_s / duration_s
+            bad_cases = [
+                {
+                    "fps": 30,
+                    "sources": {"v": {"path": str(wav)}},
+                    "clauses": [{"source": "v", "scene_start_frame": 4, "cumulative_overlap_frames": 12, "t0": 0.1, "t1": 0.5, "text": "Neg offset"}],
+                },
+                {
+                    "fps": 30,
+                    "sources": {"v": {"path": str(wav), "trim_before_s": 0.8, "duration_s": 0.6}},
+                    "clauses": [{"source": "v", "scene_start_frame": 0, "text": "Early", "asrWords": [{"word": "Early", "start": 0.4, "end": 0.9}]}],
+                },
+                {
+                    "fps": 30,
+                    "sources": {"v": {"path": str(wav), "trim_before_s": 0.8, "duration_s": 0.6}},
+                    "clauses": [{"source": "v", "scene_start_frame": 0, "text": "Past trim", "asrWords": [{"word": "Past", "start": 1.0, "end": 1.65}]}],
+                },
+                {
+                    "fps": 30,
+                    "sources": {"v": {"path": str(wav)}},
+                    "clauses": [
+                        {"source": "v", "scene_start_frame": 90, "t0": 0.1, "t1": 0.4, "text": "Second first"},
+                        {"source": "v", "scene_start_frame": 10, "t0": 0.1, "t1": 0.4, "text": "First second"},
+                    ],
+                },
+                {
+                    "fps": 30,
+                    "sources": {"v": {"path": str(wav)}},
+                    "clauses": [
+                        {"source": "v", "scene_start_frame": 0, "t0": 0.0, "t1": 1.5, "text": "Long first clause"},
+                        {"source": "v", "scene_start_frame": 12, "t0": 0.0, "t1": 0.5, "text": "Severe overlap"},
+                    ],
+                },
+            ]
+            for idx, payload in enumerate(bad_cases):
+                mc = t / f"m_bad_extra_{idx}.json"
+                mc.write_text(json.dumps(payload), encoding="utf-8")
+                rc = subprocess.run([sys.executable, str(SCRIPTS / "align_captions.py"), str(mc), *ff_args()], capture_output=True)
+                self.assertNotEqual(rc.returncode, 0, f"Should have rejected invalid manifest case {idx}")
 
     def test_verify_render_acceptance_and_projection_math(self) -> None:
         ff = ffmpeg_bin()

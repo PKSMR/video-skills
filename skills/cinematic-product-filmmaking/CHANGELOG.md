@@ -1,5 +1,21 @@
 # Changelog
 
+## v1.2.0 — Public Agent Skills Ecosystem Release
+
+### Packaging, Distribution & Community Standards
+- Moved canonical skill location to `skills/cinematic-product-filmmaking/` (`git mv`) to match standard `vercel-labs/skills` and `agentskills.io` container discovery.
+- Published under the **MIT License** (`LICENSE` at both repository root and installed skill root; `license: MIT` added to `SKILL.md` frontmatter).
+- Added public repository onboarding (`README.md`, `CONTRIBUTING.md`, `SECURITY.md`, GitHub issue/PR templates) and cross-platform GitHub Actions CI (`.github/workflows/validate.yml` running on `ubuntu-latest` and `windows-latest`).
+- Updated `SKILL.md` with agent-agnostic tooling assumptions and first-use environment readiness discovery for greenfield vs. existing Remotion workspaces.
+
+### Verification & Script Bugfixes
+- **`scripts/align_captions.py`**:
+  - Rejected negative global timeline frame offsets (`scene_start_frame - cumulative_overlap_frames < 0`).
+  - Rejected words and intervals falling outside the trimmed clip range `[trim_before_s, trim_before_s + duration_s]`.
+  - Rejected out-of-order clauses and multi-frame cross-clause overlaps explicitly instead of clamping backward intervals silently.
+- **`tests/run_remotion_qa.py`**:
+  - Upgraded `SourceMagnifier` sync verification from static solid-color footage to frame-varying `demo_clip.mp4` frames (`frames 2` and `6` at `playbackRate=1.5` and `trimBeforeSeconds=0.1`), proving pixel-accurate frame advancement (`max_delta <= 1`).
+
 ## v1.1.0 — Independent Audit Remediation & Production Hardening
 
 ### Security, Trust Boundaries & Reliability (P0 Fixes)
