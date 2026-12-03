@@ -26,8 +26,13 @@ jobs:
         os: [ubuntu-latest, windows-latest]
 
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - name: Checkout repository (SHA-256 object format compatible)
+        shell: bash
+        run: |
+          git init --object-format=sha256
+          git remote add origin "https://github.com/${{ github.repository }}.git"
+          git fetch --depth=1 origin "${{ github.sha }}"
+          git checkout --detach FETCH_HEAD
 
       - name: Set up Python 3.12
         uses: actions/setup-python@v5
@@ -86,7 +91,13 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && github.event.inputs.run_remotion_ts_check == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout repository (SHA-256 object format compatible)
+        shell: bash
+        run: |
+          git init --object-format=sha256
+          git remote add origin "https://github.com/${{ github.repository }}.git"
+          git fetch --depth=1 origin "${{ github.sha }}"
+          git checkout --detach FETCH_HEAD
       - uses: actions/setup-node@v4
         with:
           node-version: "22"

@@ -6,7 +6,7 @@
 
 Production-hardened [Agent Skills](https://agentskills.io/) for directing, editing, animating, narrating, subtitling, and deterministically exporting product videos in [Remotion](https://www.remotion.dev/).
 
-> **What this is:** An orchestration workflow and reusable utility kit (`skills/cinematic-product-filmmaking`, currently **`v1.2.0`**) that guides AI coding agents through professional video creation in React/TypeScript + FFmpeg. It is **not** a standalone generative video model, and it is independently maintained (not affiliated with Vercel, Anthropic, Google, OpenAI, or Remotion).
+> **What this is:** An orchestration workflow and reusable utility kit (`skills/cinematic-product-filmmaking`, currently **`v1.2.1`**) that guides AI coding agents through professional video creation in React/TypeScript + FFmpeg. It is **not** a standalone generative video model, and it is independently maintained (not affiliated with Vercel, Anthropic, Google, OpenAI, or Remotion).
 
 ---
 
@@ -47,7 +47,7 @@ npx skills remove cinematic-product-filmmaking
 
 | Skill | Version | Summary | Entry Point |
 |---|---|---|---|
-| `cinematic-product-filmmaking` | `1.2.0` | End-to-end creative direction, rough animatics, source-locked UI annotations, audio LUFS mixing, multilingual captions, and verified Remotion rendering | [SKILL.md](skills/cinematic-product-filmmaking/SKILL.md) |
+| `cinematic-product-filmmaking` | `1.2.1` | End-to-end creative direction, rough animatics, source-locked UI annotations, audio LUFS mixing, multilingual captions, and verified Remotion rendering | [SKILL.md](skills/cinematic-product-filmmaking/SKILL.md) |
 
 ---
 

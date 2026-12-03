@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.2.1 — SHA-256 Repository CI Checkout Fix
+- Updated `.github/workflows/validate.yml` to initialize Git with `--object-format=sha256` when checking out commits from this SHA-256 GitHub repository across both `ubuntu-latest` and `windows-latest`.
+
 ## v1.2.0 — Public Agent Skills Ecosystem Release
 
 ### Packaging, Distribution & Community Standards

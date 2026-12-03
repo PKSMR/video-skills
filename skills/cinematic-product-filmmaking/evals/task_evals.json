@@ -1,6 +1,6 @@
 {
   "skill": "cinematic-product-filmmaking",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "evaluation_status": "Benchmark definitions ready for live A/B runs; automated structural/smoke verification recorded separately from conceptual baseline comparisons.",
   "scenarios": [
     {

@@ -5,7 +5,7 @@ license: MIT
 compatibility: "Designed for Remotion 4.x (React/TypeScript), Node.js 18+, Python 3.10+, and FFmpeg/FFprobe (optional Pillow and local offline ASR). Works with Antigravity, Claude Code, Codex, Cursor, GitHub Copilot, Gemini CLI, Windsurf, and OpenCode."
 metadata:
   author: "PKSMR"
-  version: "1.2.0"
+  version: "1.2.1"
 ---
 
 # Cinematic Product Filmmaking
