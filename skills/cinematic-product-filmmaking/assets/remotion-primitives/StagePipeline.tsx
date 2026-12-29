@@ -17,6 +17,10 @@ type Props = {
   readonly startFrame?: number;
   readonly staggerSeconds?: number;
   readonly direction?: "auto" | "row" | "column";
+  /** Render deterministic animated data-flow pulses traveling across connectors (avoids static box slides). */
+  readonly showDataPulse?: boolean;
+  /** Optional 0-based index of the currently executing stage to emphasize visually. */
+  readonly activeStageIndex?: number;
   readonly theme?: Partial<FilmTheme>;
 };
 
@@ -27,6 +31,8 @@ export const StagePipeline: React.FC<Props> = ({
   startFrame = 0,
   staggerSeconds = 0.32,
   direction = "auto",
+  showDataPulse = false,
+  activeStageIndex,
   theme: themeOverrides,
 }) => {
   if (!stages.length) {
@@ -68,6 +74,9 @@ export const StagePipeline: React.FC<Props> = ({
           EDITORIAL_EASE,
         );
         const accent = stage.accent ?? theme.accentPrimary;
+        const isActive = activeStageIndex === idx;
+        const connectorVisible = localFrame >= delay + Math.round(fps * 0.2);
+        const pulsePhase = ((localFrame / Math.max(1, fps * 0.9)) + idx * 0.27) % 1;
 
         return (
           <div
@@ -87,9 +96,9 @@ export const StagePipeline: React.FC<Props> = ({
                 minWidth: 0,
                 position: "relative",
                 backgroundColor: theme.surfaceBg,
-                border: `${theme.borderWidthPx}px solid ${theme.surfaceBorder}`,
+                border: `${isActive ? Math.max(2, theme.borderWidthPx) : theme.borderWidthPx}px solid ${isActive ? accent : theme.surfaceBorder}`,
                 borderRadius: theme.radiusPx,
-                boxShadow: `5px 5px 0px ${theme.shadowColor}`,
+                boxShadow: isActive ? `5px 5px 0px ${accent}` : `5px 5px 0px ${theme.shadowColor}`,
                 padding: isStacked ? "16px 16px" : "20px 16px",
                 display: "flex",
                 flexDirection: "column",
@@ -146,13 +155,21 @@ export const StagePipeline: React.FC<Props> = ({
                   display: "flex",
                   alignItems: "center",
                   justifyContent: "center",
-                  opacity: localFrame < delay + Math.round(fps * 0.2) ? 0 : 0.9,
-                  transform: isStacked ? "rotate(90deg)" : undefined,
+                  opacity: connectorVisible ? 0.95 : 0,
+                  rotate: isStacked ? "90deg" : undefined,
                 }}
               >
-                <svg width={18} height={24} viewBox="0 0 18 24">
-                  <path d="M 2 4 L 14 12 L 2 20" fill="none" stroke={theme.accentPrimary} strokeWidth={3} strokeLinecap="square" />
-                </svg>
+                {showDataPulse ? (
+                  <svg width={24} height={24} viewBox="0 0 24 24">
+                    <line x1={2} y1={12} x2={19} y2={12} stroke={accent} strokeWidth={2.5} strokeOpacity={0.55} />
+                    <path d="M 14 6 L 22 12 L 14 18" fill="none" stroke={accent} strokeWidth={2.5} strokeLinecap="square" />
+                    <circle cx={3 + pulsePhase * 15} cy={12} r={3.2} fill="#FFFFFF" stroke={accent} strokeWidth={1.5} />
+                  </svg>
+                ) : (
+                  <svg width={18} height={24} viewBox="0 0 18 24">
+                    <path d="M 2 4 L 14 12 L 2 20" fill="none" stroke={theme.accentPrimary} strokeWidth={3} strokeLinecap="square" />
+                  </svg>
+                )}
               </div>
             )}
           </div>

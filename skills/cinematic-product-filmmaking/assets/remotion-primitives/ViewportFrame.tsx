@@ -28,6 +28,8 @@ type Props = {
   readonly volume?: number;
   readonly transformOrigin?: string;
   readonly cameraKeyframes?: readonly [CameraKeyframe, CameraKeyframe];
+  /** Header framing style: 'terminal' (default solid header), 'minimal' (compact translucent pill), or 'none' (frameless). */
+  readonly chrome?: "terminal" | "minimal" | "none";
   readonly theme?: Partial<FilmTheme>;
   /** Overlays fixed in outer viewport space (e.g. synchronized SourceMagnifier cards). */
   readonly viewportOverlay?: React.ReactNode;
@@ -57,6 +59,7 @@ export const ViewportFrame: React.FC<Props> = ({
   volume = 1,
   transformOrigin = "center center",
   cameraKeyframes,
+  chrome = "terminal",
   theme: themeOverrides,
   viewportOverlay,
   children,
@@ -96,61 +99,104 @@ export const ViewportFrame: React.FC<Props> = ({
     <div
       style={{
         width,
-        backgroundColor: theme.surfaceBg,
-        border: `${theme.borderWidthPx}px solid ${theme.surfaceBorder}`,
+        backgroundColor: chrome === "none" ? "transparent" : theme.surfaceBg,
+        border: chrome === "none" ? undefined : `${theme.borderWidthPx}px solid ${theme.surfaceBorder}`,
         borderRadius: theme.radiusPx,
-        boxShadow: `6px 6px 0px ${theme.shadowColor}`,
+        boxShadow: chrome === "none" ? undefined : chrome === "minimal" ? "0 4px 12px rgba(0, 0, 0, 0.14)" : `6px 6px 0px ${theme.shadowColor}`,
         opacity: enterOpacity,
         translate: `0px ${enterY}px`,
         overflow: "hidden",
       }}
     >
-      <div
-        style={{
-          height: 38,
-          backgroundColor: theme.surfaceBg,
-          borderBottom: "1px solid rgba(128,128,128,0.35)",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          padding: "0 14px",
-          gap: 12,
-        }}
-      >
-        <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
-          <span style={{ display: "inline-block", width: 9, height: 9, flexShrink: 0, backgroundColor: theme.accentPrimary, borderRadius: theme.radiusPx > 0 ? 2 : 0 }} />
-          <span
-            style={{
-              fontFamily: theme.monoFont,
-              fontSize: 13,
-              fontWeight: 600,
-              letterSpacing: "0.06em",
-              color: "#F3F4F6",
-              whiteSpace: "nowrap",
-              overflow: "hidden",
-              textOverflow: "ellipsis",
-            }}
-          >
-            {label}
-          </span>
+      {chrome === "terminal" && (
+        <div
+          style={{
+            height: 38,
+            backgroundColor: theme.surfaceBg,
+            borderBottom: "1px solid rgba(128,128,128,0.35)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            padding: "0 14px",
+            gap: 12,
+          }}
+        >
+          <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
+            <span style={{ display: "inline-block", width: 9, height: 9, flexShrink: 0, backgroundColor: theme.accentPrimary, borderRadius: theme.radiusPx > 0 ? 2 : 0 }} />
+            <span
+              style={{
+                fontFamily: theme.monoFont,
+                fontSize: 13,
+                fontWeight: 600,
+                letterSpacing: "0.06em",
+                color: "#F3F4F6",
+                whiteSpace: "nowrap",
+                overflow: "hidden",
+                textOverflow: "ellipsis",
+              }}
+            >
+              {label}
+            </span>
+          </div>
+          {metaTag && (
+            <span
+              style={{
+                fontFamily: theme.monoFont,
+                fontSize: 12,
+                color: "#F3F4F6",
+                opacity: 0.72,
+                whiteSpace: "nowrap",
+                flexShrink: 0,
+              }}
+            >
+              {metaTag}
+            </span>
+          )}
         </div>
-        {metaTag && (
-          <span
-            style={{
-              fontFamily: theme.monoFont,
-              fontSize: 12,
-              color: "#F3F4F6",
-              opacity: 0.72,
-              whiteSpace: "nowrap",
-              flexShrink: 0,
-            }}
-          >
-            {metaTag}
-          </span>
-        )}
-      </div>
+      )}
 
       <div style={{ position: "relative", width, height, overflow: "hidden", backgroundColor: "#0B0D11" }}>
+        {chrome === "minimal" && (
+          <div
+            style={{
+              position: "absolute",
+              top: 12,
+              left: 14,
+              zIndex: 10,
+              maxWidth: Math.max(80, width - 28),
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 8,
+              padding: "5px 11px",
+              borderRadius: Math.max(6, theme.radiusPx),
+              backgroundColor: "rgba(15, 23, 42, 0.82)",
+              border: `1px solid ${theme.accentPrimary}`,
+              overflow: "hidden",
+              pointerEvents: "none",
+            }}
+          >
+            <span style={{ width: 7, height: 7, flexShrink: 0, borderRadius: 99, backgroundColor: theme.accentPrimary }} />
+            <span
+              style={{
+                fontFamily: theme.monoFont,
+                fontSize: 11.5,
+                fontWeight: 600,
+                letterSpacing: "0.06em",
+                color: "#F8FAFC",
+                whiteSpace: "nowrap",
+                overflow: "hidden",
+                textOverflow: "ellipsis",
+              }}
+            >
+              {label}
+            </span>
+            {metaTag && (
+              <span style={{ fontFamily: theme.monoFont, fontSize: 11, color: "rgba(248,250,252,0.72)", whiteSpace: "nowrap", flexShrink: 0 }}>
+                · {metaTag}
+              </span>
+            )}
+          </div>
+        )}
         <div
           style={{
             position: "relative",

@@ -59,6 +59,25 @@ export const WARM_EDITORIAL_PRESET: FilmTheme = {
   borderWidthPx: 4,
 };
 
+/** Optional light-canvas editorial preset for crisp light-mode software and technical documentary films. */
+export const LIGHT_EDITORIAL_PRESET: FilmTheme = {
+  canvasBg: "#F8F8F6",
+  surfaceBg: "#14191F",
+  surfaceBorder: "#CBD5E1",
+  shadowColor: "rgba(20, 25, 31, 0.16)",
+  inkPrimary: "#14191F",
+  inkSecondary: "#475569",
+  accentPrimary: "#0F766E",
+  accentSecondary: "#0284C7",
+  captionBg: "rgba(20, 25, 31, 0.84)",
+  captionUpcoming: "#94A3B8",
+  displayFont: "system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
+  sansFont: "system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
+  monoFont: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
+  radiusPx: 10,
+  borderWidthPx: 1,
+};
+
 export type AspectCategory = "landscape" | "portrait" | "square";
 
 export type SafeAreaBox = {

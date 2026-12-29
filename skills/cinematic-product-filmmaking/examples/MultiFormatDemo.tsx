@@ -3,11 +3,11 @@ import { AbsoluteFill, useVideoConfig } from "remotion";
 import { ArchitecturalGrid } from "../assets/remotion-primitives/ArchitecturalGrid";
 import { KineticLine } from "../assets/remotion-primitives/KineticLine";
 import { StagePipeline } from "../assets/remotion-primitives/StagePipeline";
-import { DEFAULT_STUDIO_THEME, getSafeArea, responsivePx, type FilmTheme } from "../assets/remotion-primitives/designTokens";
+import { LIGHT_EDITORIAL_PRESET, getSafeArea, responsivePx, type FilmTheme } from "../assets/remotion-primitives/designTokens";
 import { WordCaptionBar, type CaptionLine } from "../assets/remotion-primitives/WordCaptionBar";
 
 const DEMO_THEME: FilmTheme = {
-  ...DEFAULT_STUDIO_THEME,
+  ...LIGHT_EDITORIAL_PRESET,
   canvasBg: "#F8FAFC",
   surfaceBg: "#0F172A",
   surfaceBorder: "#1E293B",
@@ -66,6 +66,8 @@ export const MultiFormatDemo: React.FC = () => {
         <StagePipeline
           theme={DEMO_THEME}
           startFrame={Math.round(fps * 0.25)}
+          showDataPulse
+          activeStageIndex={1}
           stages={[
             { num: "01", title: "Ingest", summary: "Sample edge voltage", tag: "100 Hz telemetry" },
             { num: "02", title: "Balance", summary: "Route surplus load", tag: "local policy" },
@@ -74,7 +76,11 @@ export const MultiFormatDemo: React.FC = () => {
         />
       </div>
 
-      <WordCaptionBar lines={DEMO_CAPTIONS} theme={DEMO_THEME} />
+      <WordCaptionBar
+        lines={DEMO_CAPTIONS}
+        theme={DEMO_THEME}
+        variant={safe.aspect === "landscape" ? "floating" : "bar"}
+      />
     </AbsoluteFill>
   );
 };
