@@ -378,7 +378,13 @@ def atomic_write_text(target: Path, text: str) -> None:
         raise
 
 
-def run_local_asr_helper(tool: str, audio: Path, model_arg: str | None) -> list[dict]:
+def run_local_asr_helper(
+    tool: str,
+    audio: Path,
+    model_arg: str | None,
+    asr_prompt: str | None = None,
+    ffmpeg_dir: str | None = None,
+) -> list[dict]:
     """Optional offline ASR invocation. Never downloads models automatically unless user pre-cached or configured."""
     if tool == "faster-whisper":
         try:
@@ -390,7 +396,26 @@ def run_local_asr_helper(tool: str, audio: Path, model_arg: str | None) -> list[
         if not model_arg:
             raise ValueError("--asr-model-path is required with --transcribe-tool faster-whisper to avoid auto-downloading models.")
         model = WhisperModel(model_arg, local_files_only=True)
-        segments, _ = model.transcribe(str(audio), word_timestamps=True)
+
+        # Decode via FFmpeg to 16 kHz mono float32 PCM when numpy+ffmpeg are available (avoids Windows PyAV metadata_errors bugs).
+        audio_input: Any = str(audio)
+        try:
+            import numpy as np  # type: ignore
+            ff = find_bin("ffmpeg", ffmpeg_dir)
+            raw = subprocess.check_output(
+                [ff, "-v", "error", "-i", str(audio), "-ar", "16000", "-ac", "1", "-f", "f32le", "-"],
+                stderr=subprocess.PIPE,
+            )
+            if raw:
+                audio_input = np.frombuffer(raw, dtype=np.float32)
+        except Exception:
+            audio_input = str(audio)
+
+        transcribe_kwargs: dict[str, Any] = {"word_timestamps": True}
+        clean_prompt = asr_prompt.strip() if asr_prompt else ""
+        if clean_prompt:
+            transcribe_kwargs["initial_prompt"] = clean_prompt
+        segments, _ = model.transcribe(audio_input, **transcribe_kwargs)
         words = []
         for seg in segments:
             for w in getattr(seg, "words", []) or []:
@@ -414,7 +439,11 @@ def run_local_asr_helper(tool: str, audio: Path, model_arg: str | None) -> list[
             )
         with tempfile.TemporaryDirectory() as tmp:
             out_prefix = Path(tmp) / "out"
-            subprocess.run([exe, "-m", model_arg, "-f", str(audio), "-ojf", "-of", str(out_prefix)], check=True)
+            cmd = [exe, "-m", model_arg, "-f", str(audio), "-ojf", "-of", str(out_prefix)]
+            clean_prompt = asr_prompt.strip() if asr_prompt else ""
+            if clean_prompt:
+                cmd += ["--prompt", clean_prompt]
+            subprocess.run(cmd, check=True)
             raw = json.loads((Path(str(out_prefix) + ".json")).read_text(encoding="utf-8"))
             words = []
             for item in raw.get("transcription", []):
@@ -440,13 +469,22 @@ def main() -> int:
     parser.add_argument("--transcribe-tool", choices=["faster-whisper", "whisperx", "whisper-cpp"], help="Optional local ASR helper outputting word JSON")
     parser.add_argument("--asr-audio", type=Path, help="Input WAV/MP4 for --transcribe-tool")
     parser.add_argument("--asr-model-path", help="Local pre-downloaded model directory/file for --transcribe-tool")
+    parser.add_argument("--asr-prompt", help="Optional domain vocabulary/proper-noun hint for --transcribe-tool")
     args = parser.parse_args()
 
     if args.transcribe_tool:
         if not args.asr_audio or not args.asr_audio.exists():
             return fail("MISSING_ASR_AUDIO", "--asr-audio file is required with --transcribe-tool.")
+        if args.asr_audio.stat().st_size == 0:
+            return fail("EMPTY_ASR_AUDIO", f"--asr-audio file is empty (0 bytes): {args.asr_audio}")
         try:
-            words = run_local_asr_helper(args.transcribe_tool, args.asr_audio, args.asr_model_path)
+            words = run_local_asr_helper(
+                args.transcribe_tool,
+                args.asr_audio,
+                args.asr_model_path,
+                asr_prompt=args.asr_prompt,
+                ffmpeg_dir=args.ffmpeg_dir,
+            )
             print(json.dumps({"ok": True, "asrWords": words}, indent=2, ensure_ascii=False))
             return 0
         except Exception as exc:

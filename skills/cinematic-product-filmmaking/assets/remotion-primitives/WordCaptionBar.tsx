@@ -20,18 +20,24 @@ type Props = {
   readonly minHeight?: number;
   readonly fontSize?: number;
   readonly dir?: "auto" | "ltr" | "rtl";
+  /** Visual layout: full-width accessible bottom bar ('bar', default) or centered floating cinema pill ('floating'). */
+  readonly variant?: "bar" | "floating";
+  /** Optional global frame cutoff after which captions hide automatically (e.g., to clear closing attribution credits). */
+  readonly hideAfterFrame?: number;
   readonly theme?: Partial<FilmTheme>;
 };
 
 /**
- * Accessible, responsive bottom caption bar supporting landscape, portrait, and square aspect ratios,
- * Unicode/bidirectional text (`dir="auto"`), word-level emphasis, and clean line wrapping.
+ * Accessible, responsive bottom caption bar or floating cinema pill supporting landscape, portrait,
+ * and square aspect ratios, Unicode/bidirectional text (`dir="auto"`), word-level emphasis, and clean wrapping.
  */
 export const WordCaptionBar: React.FC<Props> = ({
   lines,
   minHeight,
   fontSize,
   dir = "auto",
+  variant = "bar",
+  hideAfterFrame,
   theme: themeOverrides,
 }) => {
   const theme = { ...DEFAULT_STUDIO_THEME, ...themeOverrides };
@@ -39,11 +45,16 @@ export const WordCaptionBar: React.FC<Props> = ({
   const { width, height } = useVideoConfig();
   const safe = getSafeArea(width, height, true);
 
+  if (typeof hideAfterFrame === "number" && Number.isFinite(hideAfterFrame) && frame >= hideAfterFrame) {
+    return null;
+  }
+
   const activeLine = lines.find((l) => frame >= l.startFrame && frame <= l.endFrame);
   if (!activeLine) return null;
 
   const computedFontSize = fontSize ?? responsivePx(safe.aspect === "portrait" ? 34 : 28, width, height, 18);
   const barMinHeight = minHeight ?? safe.captionBarHeight;
+  const isFloating = variant === "floating";
 
   return (
     <div
@@ -55,14 +66,14 @@ export const WordCaptionBar: React.FC<Props> = ({
         position: "absolute",
         left: 0,
         right: 0,
-        bottom: 0,
-        minHeight: barMinHeight,
-        backgroundColor: theme.captionBg,
-        borderTop: `2px solid ${theme.surfaceBorder}`,
+        bottom: isFloating ? Math.max(28, Math.round(height * 0.042)) : 0,
+        minHeight: isFloating ? undefined : barMinHeight,
+        backgroundColor: isFloating ? "transparent" : theme.captionBg,
+        borderTop: isFloating ? undefined : `2px solid ${theme.surfaceBorder}`,
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
-        padding: `10px ${safe.marginX}px`,
+        padding: isFloating ? `0 ${safe.marginX}px` : `10px ${safe.marginX}px`,
         boxSizing: "border-box",
         pointerEvents: "none",
       }}
@@ -74,12 +85,21 @@ export const WordCaptionBar: React.FC<Props> = ({
           justifyContent: "center",
           columnGap: "0.34em",
           rowGap: "0.18em",
-          maxWidth: safe.usableWidth,
+          maxWidth: isFloating ? Math.min(safe.usableWidth, Math.round(width * 0.72)) : safe.usableWidth,
           fontFamily: theme.sansFont,
           fontSize: computedFontSize,
           lineHeight: 1.28,
           textAlign: "center",
           unicodeBidi: "plaintext",
+          ...(isFloating
+            ? {
+                backgroundColor: theme.captionBg,
+                border: `1px solid ${theme.surfaceBorder}`,
+                borderRadius: Math.max(8, theme.radiusPx),
+                padding: "9px 22px",
+                boxShadow: "0 4px 12px rgba(0, 0, 0, 0.24)",
+              }
+            : {}),
         }}
       >
         {activeLine.words.map((w, idx) => {

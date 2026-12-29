@@ -6,7 +6,7 @@
 
 Production-hardened [Agent Skills](https://agentskills.io/) for directing, editing, animating, narrating, subtitling, and deterministically exporting product videos in [Remotion](https://www.remotion.dev/).
 
-> **What this is:** An orchestration workflow and reusable utility kit (`skills/cinematic-product-filmmaking`, currently **`v1.2.1`**) that guides AI coding agents through professional video creation in React/TypeScript + FFmpeg. It is **not** a standalone generative video model, and it is independently maintained (not affiliated with Vercel, Anthropic, Google, OpenAI, or Remotion).
+> **What this is:** An orchestration workflow and reusable utility kit (`skills/cinematic-product-filmmaking`, currently **`v1.3.0`**) that guides AI coding agents through professional video creation in React/TypeScript + FFmpeg. It is **not** a standalone generative video model, and it is independently maintained (not affiliated with Vercel, Anthropic, Google, OpenAI, or Remotion).
 
 ---
 
@@ -47,7 +47,7 @@ npx skills remove cinematic-product-filmmaking
 
 | Skill | Version | Summary | Entry Point |
 |---|---|---|---|
-| `cinematic-product-filmmaking` | `1.2.1` | End-to-end creative direction, rough animatics, source-locked UI annotations, audio LUFS mixing, multilingual captions, and verified Remotion rendering | [SKILL.md](skills/cinematic-product-filmmaking/SKILL.md) |
+| `cinematic-product-filmmaking` | `1.3.0` | End-to-end creative direction, narration-first gate, visual-density & hackathon proof balance, source-locked UI annotations, vocal-pocket LUFS mixing, multilingual captions, and flash/pacing-verified Remotion rendering | [SKILL.md](skills/cinematic-product-filmmaking/SKILL.md) |
 
 ---
 
@@ -72,9 +72,9 @@ npx skills remove cinematic-product-filmmaking
 
 Inside [`skills/cinematic-product-filmmaking/`](skills/cinematic-product-filmmaking/):
 - **Production Modes:** `Express` (urgent hackathons / `15–45s` promos, minimal docs), `Standard` (launch films, pitches, explainers), and `Premium` (`2–3` divergent creative directions, rough animatic + VO lock, multi-pass QA).
-- **Adaptable Design System (`designTokens.ts`):** Supports distinct visual identities (*Technical Cartography*, *Minimalist Architectural*, *Field Documentary*, *Mixed-Media Collage*, plus optional *The Human Interface*) across `16:9`, `9:16`, and `1:1` safe areas.
-- **Hardened Python Utilities (`scripts/`):** Non-destructive `inspect_media.py` (`ffprobe` PTS motion & `--roi`), `normalize_vo.py` (two-pass `-16 LUFS`, collision/silence guards), `align_captions.py` (ASR + approximate RMS/phrase fallback + `.srt`/`.vtt`), `generate_procedural_assets.py`, and spec-enforced `verify_render.py`.
-- **Remotion Primitives (`assets/remotion-primitives/`):** `ViewportFrame`, synchronized `SourceMagnifier`, `TrackedAnnotation`, `WordCaptionBar` (`dir="auto"`, `aria-live`), `StagePipeline`, `ArchitecturalGrid`, `PaperGrainOverlay`, `KineticLine`, `animationPrimitives`.
+- **Adaptable Design System (`designTokens.ts`):** Supports distinct visual identities (*Technical Cartography*, *Light Editorial*, *Minimalist Architectural*, *Field Documentary*, *Mixed-Media Collage*, plus optional *The Human Interface*) across `16:9`, `9:16`, and `1:1` safe areas.
+- **Hardened Python Utilities (`scripts/`):** Non-destructive `inspect_media.py` (`ffprobe` PTS motion & `--roi`), `normalize_vo.py` (two-pass `-16 LUFS`, breath-safe `--max-internal-pause`, bounded formant-preserving `--tempo`), `align_captions.py` (ASR + `--asr-prompt` + FFmpeg PCM decode + approximate RMS/phrase fallback + `.srt`/`.vtt`), `generate_procedural_assets.py`, and spec-enforced `verify_render.py` (`--check-flashes`, `--check-pacing`, `--expected-color-space`, loudness/clipping/decode).
+- **Remotion Primitives (`assets/remotion-primitives/`):** `ViewportFrame` (`terminal`/`minimal`/`none` chrome), synchronized `SourceMagnifier`, `TrackedAnnotation`, `WordCaptionBar` (`bar`/`floating`, `hideAfterFrame`, `dir="auto"`, `aria-live`), `StagePipeline` (`showDataPulse`, `activeStageIndex`), `ArchitecturalGrid`, `PaperGrainOverlay`, `KineticLine`, `animationPrimitives`.
 
 ---
 
@@ -118,6 +118,8 @@ Verification status distinguishes **format compliance** from **real installation
 - **Caption fallback estimation:** Without pre-installed local ASR (`asrWords`), `align_captions.py` uses approximate RMS acoustic energy + syllable weighting (or whole-clause `--phrase-fallback`); inspect word timings visually before final render.
 - **Spatial vs. optical tracking:** `ViewportFrame` + `TrackedAnnotation` lock coordinates mathematically under crops, camera pans, and zooms, but do not optical-track elements scrolling mid-shot (slice static holds or keyframe manually).
 - **Technical vs. visual QA:** `verify_render.py` verifies stream decoding, codecs, dimensions, FPS, loudness, and black-frame/silence checks (`visual_quality_verified: false`); always inspect stills and playback by eye.
+- **Diagnostic flash & pacing heuristics:** `--check-flashes` and `--check-pacing` are practical diagnostic heuristics, not certified WCAG 2.3.1 / photosensitive-epilepsy compliance audits and not definitive measures of creative quality. High-key white-canvas films may legitimately exceed the default `--white-thresh`, and calm documentaries or detailed UI walkthroughs legitimately hold longer static frames.
+- **Evaluation scope:** `evals/check_evals.py` validates benchmark JSON schema, version sync, and lexical trigger hygiene, while `tests/` runs deterministic unit, synthetic-media, and Remotion smoke regression tests; live multi-turn LLM behavioral A/B evaluations defined in `evals/task_evals.json` are benchmark specifications and are not executed automatically by CI.
 - **Quality & compute realism:** Results depend on supplied footage, typography/copy quality, and available CPU/RAM; rendering `1080p` Remotion compositions on CPU-only laptops takes time (`--concurrency=2` recommended).
 
 ---

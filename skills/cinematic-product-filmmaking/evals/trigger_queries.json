@@ -1,6 +1,6 @@
 {
   "skill": "cinematic-product-filmmaking",
-  "version": "1.2.1",
+  "version": "1.3.0",
   "queries": [
     {
       "id": "trig_01",
@@ -72,7 +72,25 @@
       "id": "trig_12",
       "should_trigger": true,
       "category": "pre_export_qa",
-      "query": "Run a final render QA check on our exported launch MP4 for resolution, LUFS range, black frames, clipping, and full stream decoding."
+      "query": "Run a final render QA check on our exported launch MP4 for resolution, LUFS range, black frames, white flashes, static holds, clipping, and full stream decoding."
+    },
+    {
+      "id": "trig_13",
+      "should_trigger": true,
+      "category": "creative_pacing_overhaul",
+      "query": "Our 147-second Remotion product video passes technical checks but feels slow and visually sparse. Help us reconstruct an energetic 120-second cut with tighter narration pacing, richer visuals, and stronger music."
+    },
+    {
+      "id": "trig_14",
+      "should_trigger": true,
+      "category": "competitive_cloud_hackathon",
+      "query": "We are submitting to a cloud engineering hackathon with a strict 2-minute limit. Combine our live app footage with active architecture flows and sanitized deployment proof in Remotion."
+    },
+    {
+      "id": "trig_15",
+      "should_trigger": true,
+      "category": "narration_first_production",
+      "query": "Before building our product film scenes, help me produce and master a 12-part voice-only narration preview with clean pronunciation, timing JSON, and word-aligned captions."
     },
     {
       "id": "no_trig_01",
@@ -133,6 +151,12 @@
       "should_trigger": false,
       "category": "bug_fix_general",
       "query": "Why does `npm run build` throw TypeScript TS2339 on `UserSession.expiresAt` in src/auth.ts?"
+    },
+    {
+      "id": "no_trig_11",
+      "should_trigger": false,
+      "category": "cloud_iam_debug",
+      "query": "Debug why my AWS SAM template fails `sam validate --lint` on a Lambda S3 least-privilege IAM policy."
     }
   ]
 }

@@ -1,32 +1,36 @@
 # Audio & Sound Design Plan — `<PROJECT_NAME>`
 
-## 1. Loudness & Mixing Architecture
+## 1. Loudness, Ducking & Exact-Duration Mastering Architecture
 
 | Bus / Stem | Canonical Target (Matches `references/audio-and-captions.md`) | Rules |
 |---|---|---|
-| Narration (`vo_*.wav`) | `-16.0 LUFS` integrated, `-1.5 dBTP` peak (`48 kHz`) | Two-pass linear normalization via `normalize_vo.py` (`--overwrite` required to replace existing); preserve natural pauses |
-| Live Recording Speech | Match narration at `-16.0 to -16.5 LUFS` during spoken region | Measure raw clip loudness first; compute `volume = 10 ** ((-16.0 - L_clip) / 20)`. Mute VO over `[clipStart - 0.3s, clipEnd + 0.5s]` |
-| Music Bed (Under Speech) | `-32 to -36 LUFS` effective (`16–20 LU` below narration) | Measure raw music `L_bgm` first (`volume = 10 ** ((-34 - L_bgm) / 20)`). Ramp down `0.35s` pre-VO |
-| Music Bed (Instrumental Gaps) | `-24 to -28 LUFS` (`8–12 LU` below speech) | Ramp up over `0.55s` in gaps >= `0.7s`; fade to silent over `1.2–2.0s` before closing frame |
-| Procedural / UI SFX | Peaks `12–18 dB` below speech (~`0.16–0.32` gain on normalized pack) | Never stack identical hits within `0.1s`; align cleanly away from hard consonant plosives |
+| Narration (`01_narration_stem.wav`) | `-16.0 LUFS` integrated, `-1.5 dBTP` peak (`48 kHz`) | Standalone voice-only masters via `normalize_vo.py`; preserve raw takes untouched |
+| Live Recording Speech | Match narration at `-16.0 to -16.5 LUFS` during spoken region | Measure raw clip loudness first; mute VO over `[clipStart - 0.3s, clipEnd + 0.5s]` |
+| Music Bed Under Speech *(Cinema Vocal-Pocket Standard)* | `-6 to -9 dB` broadband duck + **`-3 to -4 dB` carve in `900–3600 Hz`** | Keeps bass, percussion, and soaring highs alive without masking speech (or use `-32 to -36 LUFS` flat-gain fallback for simple Remotion inline mixes) |
+| Music Bed (Instrumental Gaps `>= 0.7s`) | `-20 to -26 LUFS` (`4–10 LU` below speech) | Duck down `0.25–0.35s` pre-VO; recover crisply `0.35–0.55s` post-VO; smooth `1.2–2.0s` outro resolve |
+| Ambience & Procedural SFX (`03/04` stems) | Peaks `12–18 dB` below speech | Never stack identical hits within `0.1s`; avoid harsh treble clutter (`> 2.5 kHz`) |
+| Final Stereo Master (`00_master.wav`) | `-14.0 to -15.5 LUFS` (web/hackathon), `<= -1.0 dBTP`, `0` clips | Build to **exact** `round(duration_s * 48000)` samples; finalize MP4 with `-t <exact_dur> -shortest` to avoid AAC priming overrun |
 
 ---
 
-## 2. Music Cue Map
+## 2. Multi-Movement Licensed Music Cue Map
 
-- **0.0s – `<INTRO_END>`:** `<INSTRUMENTAL_ENTRANCE_CHARACTER>` (soft pulse, low percussion density while title breathes)
-- **`<BUILD_START>` – `<CLIMAX_END>`:** `<RHYTHMIC_MOMENTUM_SHIFT>` (subtle harmonic lift through problem -> mechanism demo)
-- **`<OUTRO_START>` – `<END>`:** `<RESOLUTION_CADENCE>` (`1.2s–2.0s` smooth tail fade, never abrupt cut)
+- **Source & Verified License:** `<TRACK_TITLE_1 / TRACK_TITLE_2>` by `<COMPOSER>` (`<LICENSE_URL>`) — verified commercial/hackathon permissible; on-screen credit string: `<EXACT_CREDIT>`
+- **Movement 1 (`0.0s – <T_REVEAL>`):** `<TENSION / PULSE>` — establishes immediate stakes and momentum
+- **Breath / Riser (`<T_REVEAL - 0.7s> – <T_REVEAL>`):** Brief acoustic hush/riser clearing space for the product reveal drop
+- **Movement 2 (`<T_REVEAL> – <T_BREAKDOWN>`):** `<ENERGY_DROP_AND_DRIVE>` — propels product & engineering proof
+- **Movement 3 (`<T_BREAKDOWN> – <T_CLIMAX>`):** `<ANALYTICAL_TENSION / PROOF_SWELL>` — underlines boundary/failure proof then builds into live architecture
+- **Movement 4 (`<T_CLIMAX> – <END>`):** `<RESOLUTION_AND_TAIL>` — warm emotional lift resolving cleanly to `0` at exact final frame
 
 ## 3. SFX Event Table
 
-| Frame / Global Time (`s`) | File | Event Trigger | Gain |
+| Global Time (`s`) | File | Event Trigger | Gain |
 |---:|---|---|---:|
-| `<T1>` | `wipe-whoosh.wav` | `<SCENE_TRANSITION_OR_CARD_SWEEP>` | `0.18` |
-| `<T2>` | `card-pop.wav` | `<BADGE_OR_ANNOTATION_POP>` | `0.16` |
-| `<T3>` | `ui-confirm.wav` | `<APPROVAL_OR_VERIFIED_STATE>` | `0.24` |
+| `<T1>` | `wipe-whoosh.wav` | `<SCENE_TRANSITION_OR_RISER>` | `0.18` |
+| `<T2>` | `card-pop.wav` | `<BADGE_OR_METRIC_LOCK>` | `0.16` |
+| `<T3>` | `ui-confirm.wav` | `<VERIFIED_STATE_OR_EXPORT>` | `0.24` |
 
-## 4. Caption & Timing Sync Source
+## 4. Verification & Direct Listening Sign-Off
 
-- **Primary Source:** `asrWords` from WhisperX / forced alignment when generated.
-- **Fallback Source:** Acoustic RMS envelope segmentation via `scripts/align_captions.py` (disclose as approximate when reviewing; visually inspect active word highlight timing on key phrase transitions).
+- **Caption Sync Source:** `<faster-whisper / WhisperX with --asr-prompt | --phrase-fallback | RMS fallback (approx)>`
+- **Direct Listening Audit Slices:** List exact audition slices verified by ear (never claim listening without playback): `<01_open_to_problem, 02_reveal_drop, 03_climax_proof, 04_outro>`

@@ -1,32 +1,37 @@
-# Asset Manifest — `<PROJECT_NAME>`
+# Asset Manifest & Claim-Evidence Registry — `<PROJECT_NAME>`
 
-Track every required asset, its license/provenance, exact path under `public/`, and readiness state before final render.
+Track every required asset, license/provenance, data transparency status, and verified factual claim before final render.
 
-## 1. Screen Recordings (`public/recordings/`)
+## 1. Screen Recordings & Automated Captures (`public/recordings/`)
 
-| File | Scene | Status | Verified Source Dims | Usable Trim Window (`s`) | Audio Present? | Notes / Privacy Audited? |
-|---|---|---|---|---|---|---|
-| `rec01_<slug>.mp4` | `Scene03` | `pending \| inspected \| cut` | `<SRC_W>×<SRC_H> @ <FPS>` | `<S_START>–<S_END>` | `yes \| no` | `<NOTES>` |
-| `rec02_<slug>.mp4` | `Scene04` | `pending \| inspected \| cut` | `<SRC_W>×<SRC_H> @ <FPS>` | `<S_START>–<S_END>` | `yes \| no` | `<NOTES>` |
+| File | Scene | Capture Method | Verified Dims | Usable Window (`s`) | Hygiene Audited? (Scrollbar / Toast / PII) |
+|---|---|---|---|---|---|
+| `rec01_<slug>.mp4` | `Scene03` | `raw_trimmed \| playwright_dpr2` | `<SRC_W>×<SRC_H> @ <FPS>` | `<S_START>–<S_END>` | `yes \| no` |
+| `ui_dom_boxes.json` | `Scene04` | `playwright getBoundingClientRect()` | `<SRC_W>×<SRC_H>` | `N/A` | `yes` |
 
 ## 2. Narration (`public/audio/voiceover/`)
 
-| File | Track / Scene | Status | Raw Duration (`s`) | Normalized Loudness | Trim Bounds | Source / Voice |
-|---|---|---|---:|---|---|---|
-| `vo_01.wav` | `Scene01` | `scratch \| raw \| normalized` | `<S>` | `-16.0 LUFS / -1.5 dBTP` | `<START>–<END>` | `<VOICE_OR_SPEAKER>` |
-| `vo_02.wav` | `Scene02` | `scratch \| raw \| normalized` | `<S>` | `-16.0 LUFS / -1.5 dBTP` | `<START>–<END>` | `<VOICE_OR_SPEAKER>` |
+| File | Track / Scene | Status | Raw Dur (`s`) | Master Dur (`s`) | Pacing / Tempo | Loudness | Source / Voice |
+|---|---|---|---:|---:|---|---|---|
+| `vo_01.wav` | `Scene01` | `raw \| normalized \| paced` | `<RAW_S>` | `<OUT_S>` | `1.00× \| 1.18× RB` | `-16.0 LUFS / -1.5 dBTP` | `<VOICE_OR_SPEAKER>` |
 
 ## 3. Music & Procedural SFX (`public/audio/music/`, `public/audio/sfx/`)
 
-| File | Role | Provenance / License | Target Mix Level (`dB` / Gain) |
-|---|---|---|---|
-| `<music_bed.wav>` | Continuous instrumental underscore | `<ROYALTY_FREE_OR_GENERATED_SOURCE>` | Compute dynamically from measured `L_bgm`: `-34 LUFS` under speech, `-26 LUFS` in breaks |
-| `key-click.wav` / `wipe-whoosh.wav` / `ui-confirm.wav` | UI transitions & focal accents | Generated procedurally (`scripts/generate_procedural_assets.py`) | Peaks `12–18 dB` below speech (`~0.16–0.32` relative) |
+| File | Role | Provenance & Verified License | On-Screen Credit Required? | Mix Strategy |
+|---|---|---|---|---|
+| `<studio_score.mp3>` | Multi-movement underscore | `<COMPOSER — CC-BY 4.0 / CC0 / LICENSED URL>` | `yes (exact credit string) \| no` | Vocal-pocket duck (`-7 dB` broad + `-3.5 dB` `900–3600 Hz`) |
+| `ui-confirm.wav` | Focal accents & transitions | Generated (`scripts/generate_procedural_assets.py`) | `no` | Peaks `12–18 dB` below speech |
 
-## 4. Brand, Fonts, Textures & Vector Assets (`public/assets/`)
+## 4. Brand, Fonts, Geospatial / Datasets & Visual Plates (`public/assets/`)
 
-| File | Category | License / Attribution | Used In |
-|---|---|---|---|
-| `<logo.svg>` | Brand Logo | Official repo / project asset | `Scene01`, `Scene07` |
-| `<font.ttf / woff2>` | Local Typography | `<OFL / SIL / Apache>` | `<CSS / font-face>` |
-| `paper_grain.png` | Baked Tileable Texture | Generated (`scripts/generate_procedural_assets.py`) | `<PaperGrainOverlay>` |
+| File / Dataset | Category | Provenance & License | Data Status (`Real \| Historical \| Synthetic \| Conceptual`) | Attribution Included? |
+|---|---|---|---|---|
+| `<font.woff2>` | Local Typography | `SIL OFL 1.1 / Apache-2.0` | `N/A` | `yes` |
+| `<dataset_or_plate>` | Geospatial / Documentary Plate | `<SOURCE / DOI / LICENSE>` | `<REAL / SYNTHETIC / CONCEPTUAL>` | `yes` |
+
+## 5. Claim-Evidence & Forbidden-Claims Registry
+
+| ID | Proposed Claim / Metric | Source File / Live Proof Artifact | Commit / Date | Verified? | Limitations / Required Qualifier | Status |
+|---|---|---|---|---|---|---|
+| `C1` | `<EXACT_METRIC_OR_CAPABILITY>` | `<path/to/code_or_benchmark.json>` | `<SHA>` | `Yes` | `<SYNTHETIC_DEFAULTS / TEST_SUITE_SCOPE>` | **APPROVED** |
+| `F1` | `<UNVERIFIED_OR_STALE_CLAIM>` | `<origin_doc>` | `<SHA>` | `Refuted` | `<WHY_FORBIDDEN>` | **FORBIDDEN** |

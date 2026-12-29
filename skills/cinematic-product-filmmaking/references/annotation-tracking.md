@@ -1,4 +1,4 @@
-# Source-Locked Annotation & Magnification Architecture
+# Source-Locked Annotation, UI Capture Hygiene & Magnification Architecture
 
 ## 1. Canonical Coordinate Standard
 
@@ -27,7 +27,24 @@ Render **both** `<Video objectFit="cover">` and the source-coordinate child plan
 
 ---
 
-## 3. `SourceMagnifier` Timing & Edge-Safe Zoom Math
+## 3. Screen Recording Hygiene, Surgical Slicing & Automated HiDPI Capture
+
+### 3.1 Conditioning Raw Screen Recordings Before Assembly
+Raw desktop/browser captures often carry artifacts that ruin polish if dropped raw into Remotion:
+1. **Crop Browser Scrollbars & Asymmetric Bezels:** Strip right-edge scrollbars (typically `14–18 px`) and stray window hairlines cleanly via FFmpeg `crop=...` into a working proxy inside `public/`, keeping the original recording untouched.
+2. **Cut Before OS / Browser Overlays:** Inspect late seconds of export/click flows for browser `"Download started"` toasts, OS notifications, or desktop switches; stop clips cleanly before those frames appear.
+3. **Strip Dead Audio & Re-Encode Fast-Seek Proxies:** Remove silent/empty audio streams (`-an`) on silent UI captures and encode working proxies with frequent keyframes (`-g 15 -keyint_min 15 -crf 15 -pix_fmt yuv420p`) so Remotion seeks frame-accurately without stalls.
+4. **Extract Clean Interior Viewports:** When showcasing a map, canvas, or chart from a larger capture, crop cleanly to the interior panel (removing mismatched legacy top navigation bars) before staging inside `ViewportFrame` (`chrome="minimal"` or `"none"`).
+
+### 3.2 Automated Playwright HiDPI Capture + Exact DOM Bounding Boxes
+When user-supplied recordings miss important screens (e.g., comparison tables, error/refusal guardrails, 3D toggles) or appear blurry at 1× scaling, capture the live/local app deterministically with Playwright (never modifying product code):
+1. Launch at `viewport={"width": 1920, "height": 1080}` with `device_scale_factor=2` (`3840 × 2160` crisp Retina stills for macro zooms) or `dpr=1` for fluid video clips.
+2. Wait explicitly for fonts (`document.fonts.ready`), network/API completion markers (e.g., verified result badge visible, loading spinners hidden), and map/canvas tile settle before snapping screenshots.
+3. **Eliminate Coordinate Guesswork:** Immediately evaluate `el.getBoundingClientRect()` on key target containers/badges and write a companion `ui_dom_boxes.json` alongside the capture. Feed those exact native pixel coordinates straight into `TrackedAnnotation` and `SourceMagnifier` (`focusX = x + w / 2`, `focusY = y + h / 2`).
+
+---
+
+## 4. `SourceMagnifier` Timing & Edge-Safe Zoom Math
 
 An un-synchronized inset zoom loupe breaks continuity whenever `ViewportFrame` trims, speeds up (`playbackRate != 1`), or enters after frame `0`.
 
@@ -46,13 +63,15 @@ Check visible horizontal span before picking `nativeScale`: visible source pixel
 
 ---
 
-## 4. Measuring Targets & Validating Annotation Lifecycles
+## 5. Measuring Targets, Label Collision Prevention & Lifecycle QA
 
-1. Run `python scripts/inspect_media.py <clip.mp4> --scan-motion --roi ...` to find genuinely static windows (remembering global `mean_diff` can miss small spinners or subtle inline text edits — inspect dense frame stills or pass `--roi x,y,w,h` around the target control).
-2. Extract full-res coordinate-gridded stills (`--timestamps ... --grid`) and read native `(x, y, width, height)` directly.
+1. Run `python scripts/inspect_media.py <clip.mp4> --scan-motion --roi ...` to find genuinely static windows (remembering global `mean_diff` can miss small spinners or subtle late scrolls — inspect both early stills AND an encoded-MP4 contact sheet to verify the UI does not scroll out of crop during the final `0.5 s`).
+2. Extract full-res coordinate-gridded stills (`--timestamps ... --grid`) or Playwright `getBoundingClientRect()` JSON and read native `(x, y, width, height)` directly.
 3. Keep annotations restrained and bounded in seconds (`secToFrames(sec, fps)`):
    - **Entrance:** `~0.20–0.28s` (`~6–8f` at `30 fps`, `~12–16f` at `60 fps`)
    - **Hold:** `~0.8–1.5s` (extend only for complex multi-value UI diffs)
    - **Exit:** `~0.20–0.28s` fade/wipe out; render `null` once `frame >= startFrame + durationInFrames`.
-4. Use `labelPlacement="auto"` with `sourceBounds={{ width: sourceWidth, height: sourceHeight }}` (or explicit quadrant) so pill badges flip inside frame edges and stay clear of adjacent controls.
+4. **Prevent Dense Label & Caption Collisions:**
+   - Use `labelPlacement="auto"` with `sourceBounds={{ width: sourceWidth, height: sourceHeight }}` so pill badges flip inside frame edges.
+   - For dense charts, maps, or 3D columns where adjacent pills risk colliding, apply deterministic staggered horizontal offsets connected by `1.5 px` leader lines, add SVG text stroke halos (`paintOrder: "stroke"`), and keep lower split panels clear of `getSafeArea(width, height).marginBottom`.
 5. **Restraint rule:** Zero annotations is cleaner than noisy rectangles whenever the UI interaction already reads clearly on its own.

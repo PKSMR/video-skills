@@ -13,68 +13,77 @@ All patterns below use deterministic Remotion hooks (`useCurrentFrame`, `useVide
 - **Failure modes / Perf:** Never apply over multi-line wrapped flex containers unless each visual line sits in its own mask wrapper; practically zero CPU cost.
 
 ### 1.2 Kinetic Stamp / Slam (`KineticLine.tsx` `slam`)
-- **When to use:** Punchline words (`"UNDERSTAND US?"`, verdict stamps, focal chips).
+- **When to use:** Punchline words, verdict stamps, focal chips.
 - **When NOT to use:** Subtle explanatory subheads (bouncy stamps cheapen calm moments).
 - **Mechanics:** Tight damped spring (`damping: 18, stiffness: 260, mass: 0.72`), small `0.88 -> 1.0` scale + `24px -> 0px` vertical travel + sharp opacity gate `frame < delay ? 0 : min(1, s * 1.4)`.
 - **Failure modes:** Cartoonish wobble (`damping < 12`); missing opacity gate leaves a `0.88` ghost card visible before `delay`.
 
-### 1.3 Editorial Curtain Wipe & Inversion Match-Cut
-- **When to use:** Major tonal shifts (e.g., dark legacy terminal chaos -> bright paper manifesto -> dark brand lockup).
-- **When NOT to use:** Every consecutive scene cut (overuse numbs pacing).
-- **Mechanics:** Layer incoming `<AbsoluteFill>` inside a `<Sequence>` with `clipPath: inset(${(1 - p) * 100}% 0% 0% 0%)` using symmetric S-curve (`cubic-bezier(0.77, 0, 0.175, 1)`) and an optional accent leading bar riding the seam (`top: (1 - p) * height`). For horizontal match-cuts from a collapsing centered element (e.g., waveform shrinking to a core mark), open the next scene symmetrically via `clipPath: inset(0% ${(1-p)*48}% 0% ${(1-p)*48}%)`.
+### 1.3 Editorial Curtain Wipe, Split-Seam & Inversion Match-Cut
+- **When to use:** Major tonal shifts (dark problem stakes -> bright product clarity -> architectural close) or proving a physical-to-digital equivalence.
+- **When NOT to use:** Every consecutive cut (overuse numbs pacing).
+- **Mechanics:**
+  - *Curtain wipe:* Layer incoming `<AbsoluteFill>` inside a `<Sequence>` with `clipPath: inset(${(1 - p) * 100}% 0% 0% 0%)` using `CURTAIN_EASE` and an optional accent leading bar riding the seam (`top: (1 - p) * height`).
+  - *Inversion match-cut:* When collapsing a centered element (e.g., waveform shrinking to a core mark), open the next scene symmetrically via `clipPath: inset(0% ${(1 - p) * 48}% 0% ${(1 - p) * 48}%)`.
+  - *Split-seam proof:* Align a physical/world plate on the left `50%` with its corresponding computational/UI representation on the right `50%` along a shared geometric axis for `0.5–1.2 s` before expanding full-frame.
+  - *Flash-free polarity rule:* Never fade an outer opaque light scene container from `opacity: 0` over a dark prior background (or start sub-phases at `opacity: 0` over white) — that produces harsh 1-frame luminance spikes caught by `--check-flashes`. Keep outer opaque backdrops at `opacity: 1` and animate inner content or use a clean `<TransitionSeries>` wipe/slide.
 
-### 1.4 `<TransitionSeries>` Purposeful Scene Transitions
-- **Mechanics:** Connect scenes in the master composition using `@remotion/transitions` (`wipe`, `slide`, `fade`) over `~0.35–0.45s` (`secToFrames(0.4, fps)`). Remember overlaps shorten total net composition frames by `sum(transitionDurations)` — always subtract overlaps when computing global caption and music-ducking timings!
+### 1.4 `<TransitionSeries>` & Dedicated `<Sequence>` Isolation for Sub-Phase `<Video>` Clips
+- **Mechanics:** Connect acts via `@remotion/transitions` (`wipe`, `slide`, `fade`) over `~0.35–0.45s` (`secToFrames(0.4, fps)`), subtracting `sum(transitionDurations)` when computing global caption and audio timings.
+- **Critical `<Video>` `<Sequence>` Rule:** Whenever a single scene plays multiple trimmed `<Video>` segments sequentially (e.g., Phase A `0–3 s`, Phase B `3–6 s`), wrap **each `<Video>` segment inside its own `<Sequence from={...} durationInFrames={...}>`** so its local clock resets to `0`. Rendering a second conditionally mounted `<Video>` without resetting local frame time causes blank/white frames once parent `frame` passes `trimAfter` or source EOF.
+
+### 1.5 Deterministic GSAP in Remotion (`@remotion/gsap`)
+- **When to use:** Staggered word/character baseline masks, custom bezier curves (`CustomEase`), or complex SVG path draw/morph timelines when installed alongside Remotion.
+- **Mechanics:** Always scrub through `@remotion/gsap`'s `useGsapTimeline` hook (never call `.play()` or `requestAnimationFrame` loops).
+  - **TypeScript gotcha:** Pass `{ dependencies: [...] }` as the options object second argument — passing a raw array `[...]` fails strict TypeScript (`TS2559`).
+  - **DOM ownership rule:** Never combine React frame-driven inline `style` animations and GSAP tweens on the exact same CSS property of an element.
 
 ---
 
-## 2. SVG, Collage & Procedural Surface Techniques
+## 2. SVG, 3D, Cartographic & Procedural Surface Techniques
 
-### 2.1 Custom Multi-Layer SVG Illustration & Sequenced Reveals
-- **When to use:** Opening hooks, hardware/device metaphors (`DeviceIllustration`), personas (`UserScenarioGraphic`), custom brand lockups (`BrandMark`).
-- **When NOT to use:** Complex photorealistic portraits where hand-authored SVG shapes look uncanny.
-- **Mechanics:** Keep static bezel/anatomy geometry out of `useCurrentFrame()`. Animate discrete sub-parts (keycaps, typing terminal cursor blink `Math.floor(frame / 10) % 2`, concentric speaker arcs, layered brand squares staggered `0/4/8f`).
+### 2.1 Custom Multi-Layer SVG Illustration & Animated Path Drawing
+- **When to use:** Opening hooks, hardware/device metaphors, custom brand lockups, dependency edges, corner-bracket callouts, timeline connectors.
+- **Mechanics:** Keep static geometry out of `useCurrentFrame()`. For SVG path drawing, set normalized `pathLength={1}`, `strokeDasharray={1}`, `strokeDashoffset={1 - progress}` clamped to `[0, 1]`.
 
-### 2.2 Stop-Motion Collage Animation (`Beautiful Chaos`)
-- **When to use:** Representing fragmented legacy workflows, paper cutout metaphors, or visual clutter before consolidation.
-- **When NOT to use:** Clean technical architecture proofs or delicate smooth product demos.
-- **Mechanics:** Quantize frame progression via `steppedFrame(Math.max(0, frame - delay), fps, 1 / 15)` (`15 Hz` tactile cadence regardless of project FPS) paired with slight alternating tilt (`±1.5°–3.2°`) and hard `6px` offset borders instead of blurred drop shadows.
+### 2.2 Deterministic Pure-Math 3D SVG Perspective Projection *(CPU-Safe 3D)*
+- **When to use:** 3D data charts, extruded comparison columns, topographic/surface wireframes, threshold planes, and spatial networks on CPU/iGPU laptops where runtime WebGL risks context loss across 3,000+ frames.
+- **Mechanics:** Build a lightweight `(x, y, z) -> (sx, sy, depth)` yaw/pitch perspective projector in TypeScript (`React.useMemo` per camera angle), draw crisp `<svg>` paths/polygons, and **painter's depth-sort** 3D columns/markers back-to-front (`sort((a, b) => b.depth - a.depth)`) before rendering. Zero WebGL overhead, infinite 1080p vector sharpness, 100% deterministic.
 
-### 2.3 Animated SVG Path Drawing (`strokeDasharray` / `strokeDashoffset`)
-- **When to use:** Dependency edges, corner-bracket callouts, underline emphasis, timeline connectors.
-- **When NOT to use:** Unmeasured `<path>` lengths (`pathLength` unknown -> broken dash math).
-- **Mechanics:** Set known path perimeter or normalized `pathLength={1}`, `strokeDasharray={1}`, `strokeDashoffset={1 - progress}` clamped to `[0, 1]`.
+### 2.3 Offline 3D Pre-Render + Exported 2D Camera Projection JSON
+- **When to use:** Physically lit 3D terrain, hardware renders, or volumetric lighting that would stall or crash headless Chromium WebGL on 16 GB laptops.
+- **Mechanics:** Render high-quality offline plates or MP4 sequences in Blender (or another deterministic offline renderer) and export a compact per-frame JSON table mapping 3D anchors to exact `(x, y)` 1080p screen coordinates (`cameraTrack.json`). Composite Remotion React/SVG labels, leader lines, and metrics directly onto those exported coordinates at 100% pixel lock.
 
-### 2.4 Living Waveform-to-Brand Transformation
-- **When to use:** Voice/audio products transitioning from speech cadence to brand mark.
-- **Mechanics:** Symmetric multi-bar array modulated deterministically by `Math.sin(frame * 0.25 + idx * 0.55)` multiplied by a `clampInterpolate` attack envelope, then collapsed cleanly (`barSpread: 1 -> 0.04`) into a central geometric core square.
+### 2.4 Fixed Map Plate Pattern (Eliminating WebGL/MapLibre Tile Shimmer)
+- **When to use:** Interactive vector/terrain maps (MapLibre GL JS / MapTiler) inside Remotion.
+- **Failure mode:** Calling `map.jumpTo()` per frame inside headless Chromium causes vector labels, hillshade, and raster tiles to resample inconsistently frame-to-frame (visible shimmer).
+- **Mechanics:** Render the map **once** at maximum required zoom into a frozen high-res canvas (`<= 4096 px` GPU cap, `interactive: false, fadeDuration: 0, preserveDrawingBuffer: true`), drive 2D pan/zoom smoothly via CSS `translate`/`scale` (`<= 1.0`), and animate GeoJSON/SVG route paths imperatively on top. Use offline 3D renders for true 3D pitch/orbit flyovers.
 
-### 2.5 Lightweight Paper Grain & SVG Halftone Overlays
-- **When to use:** Adding warmth and breaking flat digital vectors without GPU overhead.
-- **When NOT to use:** Over dense tiny UI text (`opacity > 0.06` reduces legibility).
-- **Mechanics:**
-  - *Grain:* `512×512` seamless RGBA grain tile rendered via CSS Grid of Remotion `<Img>` tags (zero CSS `background-image`), translated in integer strides every 3 frames (`step = Math.floor(frame / 3) * 3`), `opacity: 0.04–0.055`.
-  - *Halftone:* Inline `<svg><defs><pattern width={20} height={20}>` radial-masked in one corner. Zero runtime canvas allocation.
+### 2.5 Stop-Motion Collage, Living Waveforms & Pre-Baked Paper Grain
+- **Stop-motion collage:** Quantize frame progression via `steppedFrame(Math.max(0, frame - delay), fps, 1 / 15)` (`15 Hz` tactile cadence) with alternating tilt (`±1.5°–3.2°`) and hard offset borders.
+- **Living waveform:** Modulate symmetric bar arrays via `Math.sin(frame * 0.25 + idx * 0.55)` multiplied by a `clampInterpolate` attack envelope, then collapse cleanly (`barSpread: 1 -> 0.04`) into a central geometric core mark.
+- **Lightweight grain & halftone:** Render a `512×512` seamless RGBA grain tile via a CSS Grid of `<Img>` tags (`PaperGrainOverlay.tsx`, zero CSS `background-image`), jittered every `0.1 s` at `opacity: 0.04–0.055` (avoid `opacity > 0.06` over dense tiny UI text), or an inline `<svg><defs><pattern width={20} height={20}>` halftone (`ArchitecturalGrid.tsx`).
 
 ---
 
 ## 3. Diagrams, Visual Hierarchy & Product Demo Framing
 
 ### 3.1 Foreground / Midground / Background Composition & Asymmetric Splits
-- **Mechanics:** Separate every frame cleanly: *Background* (architectural hairline grid + radial corner halftone), *Midground* (framed UI viewport or hero SVG), *Foreground* (kinetic typography cards, source-locked brackets, or bottom caption strip). Favor asymmetric `7:5` or `6:4` grids over centered PowerPoint 50/50 cards, alternating light and dark canvases across adjacent scenes.
+- Separate every frame cleanly into *Background* (grid/texture/plate), *Midground* (framed UI or diagram), and *Foreground* (kinetic type, callouts, captions). Favor asymmetric `7:5` or `6:4` compositions over centered 50/50 cards, alternating dark and light polarity across acts.
 
-### 3.2 Sequential Architecture Pipeline (`StagePipeline.tsx`)
-- **When to use:** Explaining multi-stage systems (`Input -> Processing -> Policy -> Output`) in `8–14 seconds`.
-- **Mechanics:** `4–5` uniform cards with top accent stripes (`scaleX: 0 -> 1`), numbered badges (`01..05`), short plain-English summary, and 1-line monospace spec tag (`staggerSeconds={0.32}`), adapting cleanly from horizontal rows (landscape) to stacked columns (portrait/narrow viewports).
+### 3.2 Active Architecture Pipelines (`StagePipeline.tsx` with Data Pulses)
+- **When to use:** Explaining multi-stage systems (`Client -> API -> Compute -> Audit -> Output`) in `6–14 seconds`.
+- **Mechanics:** Never leave architecture diagrams as dead static cards. Use `StagePipeline` with `showDataPulse` (animated optical packets traveling along connectors) and optional `activeStageIndex` highlighting to make system execution feel alive; weave short `2–4 s` backend execution cuts directly adjacent to the UI interactions that trigger them.
 
 ### 3.3 Animated Dependency Graph Schematic
 - **When to use:** Proving ripple side effects or architectural rules that occur faster or less visibly than real UI captures show.
 - **Mechanics:** Flip state at an explicit seconds-based phase threshold (`clampInterpolateSec(localFrame, fps, [0.9, 1.45], [0, 1])`), draw SVG branch connectors (`01 -> [02, 03]`), and snap status alerts with `tightSpring`. Always distinguish diagrammed architectural rules from what was literally visible on screen.
 
-### 3.4 Controlled Camera Pan/Zoom & Inset Magnification
-- **When to use:** Highlighting small UI text diffs or dense controls inside screen captures (`1920×1080`, `1440×900`, portrait mobile, or 4K).
-- **Mechanics:** Keep two smooth keyframes `[frame0, frame1]` with gentle scales (`1.00 -> 1.12`) anchored near the control (`transformOrigin`). When deeper legibility is needed without distorting the full context, layer `SourceMagnifier` (`viewportOverlay`) pinned cleanly in empty UI space and synced via matching `trimBeforeSeconds`, `playbackRate`, and `parentTimelineOffsetFrames`. See [annotation-tracking.md](annotation-tracking.md).
+### 3.4 UI Staging Beyond Flat Boxes (Macro Crops, Oblique Frames & Inset Loupes)
+- **Avoid:** Dropping a full 16:9 browser window into a tiny padded box where `11 px` labels become illegible.
+- **Use instead:**
+  - *Surgical macro framing (`180–260%`):* Zoom cleanly onto one decision cluster (card + chart + badge) via `ViewportFrame` camera keyframes (`chrome="minimal"` or `"none"` when matching light-mode/editorial aesthetics).
+  - *Inset magnification:* Layer `SourceMagnifier` (`viewportOverlay`) in clean negative space synced via matching `trimBeforeSeconds`, `playbackRate`, and `parentTimelineOffsetFrames`. See [annotation-tracking.md](annotation-tracking.md).
+  - *Active causal proof:* Pair a real UI state with a synchronized live schematic or sanitized cloud/audit trace split-screen so judges see both the surface interaction and what executed underneath.
 
-### 3.5 Word-Highlighted Accessibility Subtitles (`WordCaptionBar.tsx`)
-- **When to use:** Continuous comprehension across fast cuts, technical jargon, multilingual/RTL dialogue (`dir="auto"`), and muted social/hackathon viewing.
-- **Mechanics:** Responsive accessible bottom region (`role="region"`, `aria-live="polite"`, safe-area scaled height/font) coloring spoken words (`frame >= w.startFrame`) with optional accent emphasis vs muted upcoming words. Keep scene content cleanly above `getSafeArea(width, height).marginBottom`.
+### 3.5 Word-Highlighted & Floating Cinema Subtitles (`WordCaptionBar.tsx`)
+- **Mechanics:** Supports both full-width bottom `variant="bar"` (default) and editorial translucent pill `variant="floating"`, with `role="region"`, `aria-live="polite"`, `dir="auto"`, and `hideAfterFrame` to clear final end credits cleanly. Always keep lower UI panels above `getSafeArea(width, height).marginBottom`.
