@@ -1,4 +1,4 @@
-# Cinematic Product Filmmaking (`v1.2.1`)
+# Cinematic Product Filmmaking (`v1.3.0`)
 
 An end-to-end, MIT-licensed Agent Skills toolkit for directing, editing, animating, narrating, subtitling, and deterministically exporting Remotion product films, launch videos, hackathon demos, social reels, and technical explainers.
 
@@ -8,16 +8,16 @@ An end-to-end, MIT-licensed Agent Skills toolkit for directing, editing, animati
 
 - `SKILL.md` — Progressive-disclosure workflow orchestrator (`Express`, `Standard`, and `Premium` modes; repo-optional, VO-optional, and footage-optional).
 - `references/` — Single-source-of-truth engineering & craft guides:
-  - `creative-direction.md` — Visual storytelling, narrative structures, editing rhythm, multi-archetype `FilmTheme` systems, rough animatics.
-  - `motion-techniques.md` — 18 Remotion, SVG, collage, diagram, and caption patterns.
-  - `annotation-tracking.md` — Source-pixel projection math, spatial vs. temporal tracking boundaries, and `SourceMagnifier` sync.
-  - `audio-and-captions.md` — Canonical EBU R128 loudness & ducking targets, coordinate math, ASR/SRT/VTT pipeline.
-  - `cpu-windows-optimization.md` — Remotion 4.x markup rules, CPU/Windows rendering & stripped FFmpeg workarounds.
-  - `product-verification.md` — Untrusted-input trust boundaries, privacy hygiene, licensing checks, forensic `.mp4` audit.
-  - `lessons-learned.md` — Retrospective case-study lessons clearly tagged **Tested** vs. **Untested**.
+  - `creative-direction.md` — Dual-Channel Split Principle, contextual visual-density & hackathon proof balance, multi-archetype `FilmTheme` systems, rough animatics & creative overhaul protocol.
+  - `motion-techniques.md` — Remotion, SVG, deterministic 3D SVG, offline 3D camera tracks, Fixed Map Plates, `@remotion/gsap`, active architecture pulses, and flash-free sequence patterns.
+  - `annotation-tracking.md` — Source-pixel projection math, Playwright HiDPI capture + DOM boxes, recording scrollbar/toast hygiene, dense label collision prevention, and `SourceMagnifier` sync.
+  - `audio-and-captions.md` — Narration-first gate, 3-tier pacing hierarchy (script edit -> pause cap -> bounded `librubberband`), multi-movement studio music + vocal-pocket ducking, exact sample-count mastering, and ASR/SRT/VTT pipeline.
+  - `cpu-windows-optimization.md` — Remotion 4.x markup rules, CPU/iGPU WebGL guardrails, portable project-local full FFmpeg RGB `gbrp` finishing, batch `@remotion/renderer` QA stills, and Windows/PowerShell workarounds.
+  - `product-verification.md` — Claim-Evidence & Forbidden-Claims Registry, synthetic/conceptual disclosure, sanitized live deployment proof, third-party skill/model-weight vetting, and forensic `.mp4` audit.
+  - `lessons-learned.md` — Multi-generation production retrospective clearly tagged **Verified / Tested** vs. **Experimental**.
 - `scripts/` — Hardened Python CLI utilities (atomic outputs, overwrite protection, structured JSON errors):
-  - `inspect_media.py`, `normalize_vo.py`, `align_captions.py`, `verify_render.py`, `generate_procedural_assets.py`.
-- `assets/remotion-primitives/` — Resolution- and FPS-agnostic React/Remotion components (`designTokens.ts`, `ViewportFrame.tsx`, `SourceMagnifier.tsx`, `TrackedAnnotation.tsx`, `WordCaptionBar.tsx`, `StagePipeline.tsx`, `ArchitecturalGrid.tsx`, `PaperGrainOverlay.tsx`, `KineticLine.tsx`, `animationPrimitives.ts`).
+  - `inspect_media.py`, `normalize_vo.py` (with optional `--max-internal-pause` & bounded `--tempo`), `align_captions.py` (with `--asr-prompt` & FFmpeg PCM decode), `verify_render.py` (with `--check-flashes`, `--check-pacing`, `--expected-color-space`, and AAC overrun check), `generate_procedural_assets.py`.
+- `assets/remotion-primitives/` — Resolution- and FPS-agnostic React/Remotion components (`designTokens.ts` with `LIGHT_EDITORIAL_PRESET`, `ViewportFrame.tsx` with `chrome` modes, `SourceMagnifier.tsx`, `TrackedAnnotation.tsx`, `WordCaptionBar.tsx` with `floating` & `hideAfterFrame`, `StagePipeline.tsx` with `showDataPulse`, `ArchitecturalGrid.tsx`, `PaperGrainOverlay.tsx`, `KineticLine.tsx`, `animationPrimitives.ts`).
 - `assets/templates/` — Pre-production & QA templates.
 - `examples/` — Minimal runnable multi-aspect (`16:9`, `9:16`, `1:1`) Remotion composition example.
 - `tests/` — Reproducible unit, synthetic-media integration, and multi-aspect Remotion smoke render suite.

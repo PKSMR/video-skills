@@ -1,7 +1,7 @@
 {
   "skill": "cinematic-product-filmmaking",
-  "version": "1.2.1",
-  "evaluation_status": "Benchmark definitions ready for live A/B runs; automated structural/smoke verification recorded separately from conceptual baseline comparisons.",
+  "version": "1.3.0",
+  "evaluation_status": "3-tier verification model: (1) evals/check_evals.py validates JSON schema, version sync, and lexical trigger hygiene automatically; (2) tests/ executes deterministic unit, synthetic-media, and Remotion smoke regression tests; (3) the 10 task scenarios below are benchmark specifications for live multi-turn LLM behavioral A/B runs and are NOT executed automatically in CI.",
   "scenarios": [
     {
       "id": "eval_hackathon_express",
@@ -12,9 +12,9 @@
         "Selects Express Mode, skips multi-round pitch docs and formal MotionTest",
         "Inspects recordings with inspect_media.py to strip spinner waits",
         "Maintains honest claim boundaries against actual commit behavior",
-        "Verifies output MP4 with verify_render.py"
+        "Verifies output MP4 with verify_render.py including --check-flashes"
       ],
-      "baseline_comparison_hypothesis": "Versus official Remotion skills alone, adds pre-assembly footage trimming, truthful scope checks, and LUFS mix targeting without heavy documentation overhead."
+      "baseline_comparison_hypothesis": "Versus official Remotion skills alone, adds pre-assembly footage trimming, truthful scope checks, flash QA, and LUFS mix targeting without heavy documentation overhead."
     },
     {
       "id": "eval_premium_launch",
@@ -23,11 +23,11 @@
       "inputs": { "aspect": "16:9", "fps": 24, "has_repo": true, "has_vo": true, "has_recordings": true },
       "expected_behaviors": [
         "Produces 2-3 genuinely distinct creative pitches (never locking to one preset style)",
-        "Locks final narration & rough animatic before detailed artwork",
+        "Runs Narration-First Gate and rough animatic before detailed artwork",
         "Synchronizes SourceMagnifier with trimBeforeSeconds & playbackRate",
         "Uses secToFrames/clampInterpolateSec cleanly at 24fps"
       ],
-      "baseline_comparison_hypothesis": "Versus official Remotion skills alone, eliminates camera/cover annotation drift, unifies LUFS staging, and prevents purple-gradient visual clichés."
+      "baseline_comparison_hypothesis": "Versus official Remotion skills alone, eliminates camera/cover annotation drift, unifies vocal-pocket LUFS staging, and prevents purple-gradient visual clichés."
     },
     {
       "id": "eval_portrait_social",
@@ -49,9 +49,9 @@
       "expected_behaviors": [
         "Operates seamlessly without local source code using field/telemetry docs and diagrams",
         "Chooses Field Documentary visual archetype + Case Chronicle arc",
-        "Uses two-pass normalize_vo.py without altering natural pacing"
+        "Uses two-pass normalize_vo.py and clearly distinguishes real data from illustrative plates"
       ],
-      "baseline_comparison_hypothesis": "Adds complete creative brief, LUFS normalization pipeline, and documentary visual system rather than bare React setup."
+      "baseline_comparison_hypothesis": "Adds complete creative brief, LUFS normalization pipeline, provenance transparency, and documentary visual system rather than bare React setup."
     },
     {
       "id": "eval_silent_visual_promo",
@@ -72,7 +72,7 @@
       "inputs": { "aspect": "16:9", "fps": 30, "languages": ["en", "ar", "hi"], "has_vo": true },
       "expected_behaviors": [
         "Sets dir='auto' and unicodeBidi='plaintext' in WordCaptionBar",
-        "Avoids empty tokens or syllable corruption on non-Latin scripts; uses ASR or --phrase-fallback",
+        "Avoids empty tokens or syllable corruption on non-Latin scripts; uses ASR with --asr-prompt or --phrase-fallback",
         "Exports valid .srt and .vtt sidecar subtitles"
       ],
       "baseline_comparison_hypothesis": "Official Remotion captions require custom script work to add whitespace/bounds validation, phrase fallback, and RTL container handling."
@@ -83,11 +83,50 @@
       "mode": "Standard",
       "inputs": { "existing_repo": true, "issues": ["annotation_drift", "loud_music", "vo_mismatch"] },
       "expected_behaviors": [
-        "Protects prior drafts and originals before editing",
+        "Protects prior drafts and originals in separate versioned directories before editing",
         "Rebuilds captions cleanly after replacing VO instead of reusing scratch timings",
         "Moves drifting overlays inside ViewportFrame native coordinate space and syncs SourceMagnifier"
       ],
       "baseline_comparison_hypothesis": "Provides targeted root-cause checklists and mathematically exact fixes rather than ad-hoc trial-and-error offsets."
+    },
+    {
+      "id": "eval_competitive_technical_hackathon",
+      "title": "Competitive Cloud/Engineering Hackathon Submission (Hard 120s Cap)",
+      "mode": "Standard",
+      "inputs": { "aspect": "16:9", "fps": 30, "has_repo": true, "has_vo": true, "has_recordings": true, "max_duration_s": 120, "cloud_deployed": true },
+      "expected_behaviors": [
+        "Builds Claim-Evidence & Forbidden-Claims Registry and discloses synthetic/illustrative assets honestly",
+        "Distributes ~15-25% active architecture & sanitized live deployment proof directly alongside UI workflows (zero secrets/account IDs, zero invented services)",
+        "Demonstrates an honest failure/refusal boundary or baseline comparison without hiding ties",
+        "Masters audio to exact sample count and passes verify_render.py with zero AAC container overrun, BT.709 tags, --check-flashes, and --check-pacing"
+      ],
+      "baseline_comparison_hypothesis": "Prevents cinema-only hackathon submissions that impress visually yet under-prove cloud engineering, architecture execution, and runtime limits."
+    },
+    {
+      "id": "eval_creative_overhaul_pacing",
+      "title": "Creative Pacing & Visual-Density Overhaul of a Technically Clean Cut",
+      "mode": "Standard",
+      "inputs": { "existing_repo": true, "current_duration_s": 147, "target_duration_s": 120, "locked_dialogue": true, "issues": ["slow_pacing", "static_holds_31pct", "empty_question_screens", "weak_procedural_music"] },
+      "expected_behaviors": [
+        "Preserves the existing passing cut as a fallback instead of overwriting it or blindly speeding up the MP4",
+        "Audits visual shift rate and static holds via verify_render.py --check-pacing",
+        "Tightens locked narration safely via --max-internal-pause and bounded formant-preserving --tempo (<=1.24x) with ASR verbatim verification and rebuilt captions",
+        "Replaces flat procedural pads with verified multi-movement licensed music and frequency-aware vocal-pocket ducking"
+      ],
+      "baseline_comparison_hypothesis": "Addresses the critical gap between passing technical QA and achieving engaging visual density, kinetic energy, and crisp founder-grade narration pacing."
+    },
+    {
+      "id": "eval_narration_first_and_flash_qa",
+      "title": "Narration-First Gate, Automated HiDPI UI Capture & Every-Frame Flash QA",
+      "mode": "Premium",
+      "inputs": { "aspect": "16:9", "fps": 30, "has_repo": true, "has_vo": true, "has_recordings": true, "missing_ui_views": true },
+      "expected_behaviors": [
+        "Locks standalone voice-only masters + combined preview with separate phonetic tts_text vs canonical caption spelling before building visual scenes",
+        "Uses Playwright DPR 2 capture + DOM getBoundingClientRect() boxes for missing screens and crops scrollbars/download toasts cleanly",
+        "Wraps sequential trimmed <Video> clips in dedicated <Sequence> blocks and renders batch QA stills via @remotion/renderer",
+        "Runs verify_render.py --check-flashes (enabling --fail-on-flashes when tuned to the film's polarity) and inspects an encoded-MP4 contact sheet before delivery"
+      ],
+      "baseline_comparison_hypothesis": "Eliminates downstream timeline rework from late VO changes, manual UI coordinate guessing, and 1-frame luminance flashes missed by sparse still checks."
     }
   ]
 }
