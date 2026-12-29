@@ -2,15 +2,18 @@
 """Specification-driven post-render delivery verification utility.
 
 Checks:
-  - Video dimensions, frame rate (fractional & integer), frame count, duration tolerance, codec, pix_fmt
-  - Audio presence (configurable via --allow-no-audio), codec, sample rate, channel count
+  - Video dimensions, frame rate (fractional & integer), frame count, duration tolerance, codec, pix_fmt, color_space
+  - Audio presence (configurable via --allow-no-audio), codec, sample rate, channel count, AAC priming overrun check
   - EBU R128 integrated LUFS range, true-peak ceiling, and decoded PCM peak clipping detection
   - Strict full stream decode (-v error) compatible with minimal/stripped Remotion FFmpeg builds
-  - Optional black-frame run detection (raw gray8 stream pipe) and unexpected long silence detection
-  - Deterministic SHA-256 checksum
+  - Single-pass image2pipe PNG luminance inspection supporting:
+      * --check-black-frames (black run detection without FFmpeg blackdetect filter)
+      * --check-flashes (every-frame white-flash, near-black, and abrupt luminance-spike detection)
+      * --check-pacing (visual-activity MAD, major shift rate, and long static-hold detection)
+  - Optional unexpected long audio silence detection and deterministic SHA-256 checksum
 
 NOTE: Successful decode and metadata compliance NEVER certify aesthetic visual quality; visual QA
-still requires checking boundary/midpoint stills and real playback.
+still requires checking boundary/midpoint stills, encoded-MP4 contact sheets, and real playback.
 
 Dependencies: Python 3.10+, ffprobe/ffmpeg (PATH, --ffmpeg-dir, or local @remotion/compositor-*).
 """
@@ -65,6 +68,16 @@ def parse_fps(val: str | None) -> float | None:
         return None
 
 
+def parse_float(val: Any) -> float | None:
+    if val is None:
+        return None
+    try:
+        f = float(val)
+        return f if math.isfinite(f) else None
+    except (TypeError, ValueError):
+        return None
+
+
 def compute_sha256(path: Path) -> str:
     h = hashlib.sha256()
     with path.open("rb") as f:
@@ -76,8 +89,8 @@ def compute_sha256(path: Path) -> str:
     return h.hexdigest()
 
 
-def read_png_stream_mean_luma(stream) -> Any:
-    """Yield mean grayscale luminance per frame from an FFmpeg image2pipe PNG stream (works without rawvideo muxer)."""
+def read_png_stream_gray_frames(stream) -> Any:
+    """Yield (gray_bytes, mean_luma) per frame from an FFmpeg image2pipe PNG stream (stripped-FFmpeg safe)."""
     import zlib
 
     buf = bytearray()
@@ -157,45 +170,203 @@ def read_png_stream_mean_luma(stream) -> Any:
             out_p += stride
 
         if bpp == 1:
-            yield sum(recon) / max(1, len(recon))
+            gray = bytes(recon)
         else:
-            total = sum((recon[i] * 77 + recon[i + 1] * 150 + recon[i + 2] * 29) >> 8 for i in range(0, len(recon), bpp))
-            yield total / max(1, width * height)
+            gray = bytes((recon[i] * 77 + recon[i + 1] * 150 + recon[i + 2] * 29) >> 8 for i in range(0, len(recon), bpp))
+        mean_y = sum(gray) / max(1, len(gray))
+        yield gray, mean_y
 
 
-def detect_black_runs(ffmpeg: str, video: Path, fps: float, luma_thresh: float = 16.0, min_black_s: float = 0.5) -> list[dict]:
-    """Remotion-FFmpeg-safe black run detector via lightweight 64x36 image2pipe PNG stream."""
+def analyze_video_visual_metrics(
+    ffmpeg: str,
+    video: Path,
+    fps: float,
+    check_black: bool,
+    max_black_s: float,
+    check_flashes: bool,
+    white_thresh: float,
+    black_thresh: float,
+    spike_thresh: float,
+    check_pacing: bool,
+    pacing_fps: float,
+    pacing_shift_thresh: float,
+    static_hold_thresh: float,
+    static_hold_s: float,
+) -> tuple[list[dict] | None, dict[str, Any] | None, dict[str, Any] | None]:
+    """Single-pass stripped-FFmpeg-safe visual scan for black runs, every-frame flashes, and pacing/static holds."""
     proc = subprocess.Popen(
         [ffmpeg, "-v", "error", "-i", str(video), "-vf", "scale=64:36", "-an", "-f", "image2pipe", "-c:v", "png", "-"],
         stdout=subprocess.PIPE, stderr=subprocess.PIPE,
     )
     assert proc.stdout is not None and proc.stderr is not None
-    runs: list[dict] = []
+
+    black_runs: list[dict] = []
     run_start: float | None = None
+    luma_thresh = 16.0
+
+    # O(1) memory luminance tracking + bounded sample lists (max 50 items per category)
+    max_samples = 50
+    min_luma = float("inf")
+    max_luma = float("-inf")
+    sum_luma = 0.0
+    prev_luma: float | None = None
+    white_flash_count = 0
+    near_black_count = 0
+    abrupt_spike_count = 0
+    white_frames: list[int] = []
+    near_black_frames: list[int] = []
+    spikes: list[dict[str, Any]] = []
+
+    sample_stride = max(1, int(round(fps / max(0.1, pacing_fps))))
+    eff_pacing_fps = fps / sample_stride
+    prev_sampled_gray: bytes | None = None
+    pacing_diffs: list[float] = []
+
     idx = 0
+    stderr_txt = ""
     try:
-        for mean_y in read_png_stream_mean_luma(proc.stdout):
+        for gray, mean_y in read_png_stream_gray_frames(proc.stdout):
             t = idx / fps
-            if mean_y <= luma_thresh:
-                if run_start is None:
-                    run_start = t
-            else:
-                if run_start is not None:
-                    dur = t - run_start
-                    if dur >= min_black_s:
-                        runs.append({"start_s": round(run_start, 3), "end_s": round(t, 3), "duration_s": round(dur, 3)})
-                    run_start = None
+
+            if check_black:
+                if mean_y <= luma_thresh:
+                    if run_start is None:
+                        run_start = t
+                else:
+                    if run_start is not None:
+                        dur = t - run_start
+                        if dur >= max_black_s:
+                            black_runs.append({"start_s": round(run_start, 3), "end_s": round(t, 3), "duration_s": round(dur, 3)})
+                        run_start = None
+
+            if check_flashes:
+                if mean_y < min_luma:
+                    min_luma = mean_y
+                if mean_y > max_luma:
+                    max_luma = mean_y
+                sum_luma += mean_y
+                if mean_y >= white_thresh:
+                    white_flash_count += 1
+                    if len(white_frames) < max_samples:
+                        white_frames.append(idx)
+                if mean_y <= black_thresh:
+                    near_black_count += 1
+                    if len(near_black_frames) < max_samples:
+                        near_black_frames.append(idx)
+                if prev_luma is not None:
+                    delta = mean_y - prev_luma
+                    if abs(delta) >= spike_thresh:
+                        abrupt_spike_count += 1
+                        if len(spikes) < max_samples:
+                            spikes.append({
+                                "frame": idx,
+                                "time_s": round(t, 3),
+                                "prev_luma": round(prev_luma, 2),
+                                "curr_luma": round(mean_y, 2),
+                                "delta": round(delta, 2),
+                            })
+                prev_luma = mean_y
+
+            if check_pacing and (idx % sample_stride == 0):
+                if prev_sampled_gray is not None and len(gray) == len(prev_sampled_gray):
+                    mad = sum(abs(a - b) for a, b in zip(gray, prev_sampled_gray)) / max(1, len(gray))
+                    pacing_diffs.append(mad)
+                prev_sampled_gray = gray
+
             idx += 1
-        if run_start is not None:
+
+        if check_black and run_start is not None:
             t = idx / fps
             dur = t - run_start
-            if dur >= min_black_s:
-                runs.append({"start_s": round(run_start, 3), "end_s": round(t, 3), "duration_s": round(dur, 3)})
+            if dur >= max_black_s:
+                black_runs.append({"start_s": round(run_start, 3), "end_s": round(t, 3), "duration_s": round(dur, 3)})
     finally:
         proc.stdout.close()
+        stderr_txt = proc.stderr.read().decode("utf-8", errors="replace").strip()
         proc.stderr.close()
-        proc.wait()
-    return runs
+        rc = proc.wait()
+
+    if rc != 0:
+        raise RuntimeError(f"Visual luminance/pacing decode failed (exit {rc}): {stderr_txt}")
+    if idx == 0:
+        raise RuntimeError("Visual luminance/pacing scan decoded 0 frames from video stream.")
+
+    flash_report: dict[str, Any] | None = None
+    if check_flashes:
+        flash_report = {
+            "frames_checked": idx,
+            "white_thresh": white_thresh,
+            "black_thresh": black_thresh,
+            "spike_thresh": spike_thresh,
+            "min_luma": round(min_luma, 2) if idx > 0 else 0.0,
+            "max_luma": round(max_luma, 2) if idx > 0 else 0.0,
+            "mean_luma": round(sum_luma / max(1, idx), 2),
+            "white_flash_count": white_flash_count,
+            "near_black_count": near_black_count,
+            "abrupt_spike_count": abrupt_spike_count,
+            "white_flash_frames": white_frames,
+            "near_black_frames": near_black_frames,
+            "abrupt_luma_spikes": spikes,
+            "samples_truncated": (
+                white_flash_count > max_samples or near_black_count > max_samples or abrupt_spike_count > max_samples
+            ),
+            "passed_no_white_flash": white_flash_count == 0,
+            "diagnostic_note": (
+                "Heuristic luminance/spike diagnostic only; does not certify WCAG 2.3.1 / photosensitive-epilepsy "
+                "compliance. High-key white-canvas films may intentionally exceed --white-thresh."
+            ),
+        }
+
+    pacing_report: dict[str, Any] | None = None
+    if check_pacing:
+        dur_s = idx / fps if fps > 0 else 0.0
+        major_shift_times: list[float] = []
+        for i, diff in enumerate(pacing_diffs):
+            if diff > pacing_shift_thresh:
+                ts = (i + 1) / eff_pacing_fps
+                if not major_shift_times or (ts - major_shift_times[-1]) >= 0.70:
+                    major_shift_times.append(round(ts, 2))
+
+        holds: list[dict[str, float]] = []
+        hold_start: float | None = None
+        for i, diff in enumerate(pacing_diffs):
+            if diff < static_hold_thresh:
+                if hold_start is None:
+                    hold_start = i / eff_pacing_fps
+            else:
+                if hold_start is not None:
+                    hd = (i / eff_pacing_fps) - hold_start
+                    if hd >= static_hold_s:
+                        holds.append({"start_s": round(hold_start, 2), "end_s": round(i / eff_pacing_fps, 2), "duration_s": round(hd, 2)})
+                    hold_start = None
+        if hold_start is not None:
+            end_t = len(pacing_diffs) / eff_pacing_fps
+            hd = end_t - hold_start
+            if hd >= static_hold_s:
+                holds.append({"start_s": round(hold_start, 2), "end_s": round(end_t, 2), "duration_s": round(hd, 2)})
+
+        static_total = round(sum(h["duration_s"] for h in holds), 2)
+        mean_mad = round(sum(pacing_diffs) / max(1, len(pacing_diffs)), 2) if pacing_diffs else 0.0
+        shifts_per_min = round(len(major_shift_times) / (dur_s / 60.0), 1) if dur_s > 0 else 0.0
+        avg_interval = round(dur_s / max(1, len(major_shift_times)), 2) if dur_s > 0 else 0.0
+        pacing_report = {
+            "sample_fps": round(eff_pacing_fps, 3),
+            "duration_s": round(dur_s, 3),
+            "major_shifts": len(major_shift_times),
+            "shifts_per_min": shifts_per_min,
+            "avg_interval_s": avg_interval,
+            "mean_frame_delta": mean_mad,
+            "static_holds": holds,
+            "static_hold_count": len(holds),
+            "static_hold_total_s": static_total,
+            "static_hold_ratio": round(static_total / dur_s, 3) if dur_s > 0 else 0.0,
+            "diagnostic_note": (
+                "Diagnostic visual-activity telemetry only; not a measure of creative quality. "
+                "Calm documentaries, minimalist titles, and readable UI walkthroughs intentionally hold longer."
+            ),
+        }
+
+    return (black_runs if check_black else None), flash_report, pacing_report
 
 
 def detect_long_silences(ffmpeg: str, video: Path, max_silence_s: float) -> list[dict]:
@@ -263,6 +434,7 @@ def main() -> int:
     parser.add_argument("--duration-tolerance", type=float, default=0.15)
     parser.add_argument("--expected-vcodec", help="Expected video codec name (e.g. h264)")
     parser.add_argument("--expected-pix-fmt", help="Expected pixel format (e.g. yuv420p)")
+    parser.add_argument("--expected-color-space", help="Expected video color space / primaries (e.g. bt709)")
     parser.add_argument("--expected-acodec", help="Expected audio codec (e.g. aac)")
     parser.add_argument("--expected-sample-rate", type=int, help="Expected audio sample rate Hz (e.g. 48000)")
     parser.add_argument("--expected-channels", type=int, help="Expected audio channel count")
@@ -273,7 +445,17 @@ def main() -> int:
     parser.add_argument("--max-tp", type=float, help="Fail if true peak (dBTP) exceeds this ceiling")
     parser.add_argument("--no-clipping", action="store_true", help="Fail if PCM digital full-scale clipping (>= 32767) occurs")
     parser.add_argument("--check-black-frames", action="store_true", help="Scan for black frame runs >= --max-black-s")
-    parser.add_argument("--max-black-s", type=float, default=0.75, help="Threshold duration for black-frame warnings/failures")
+    parser.add_argument("--max-black-s", type=float, default=0.75, help="Threshold duration for black-frame warnings")
+    parser.add_argument("--check-flashes", action="store_true", help="Every-frame luminance scan for white flashes & abrupt spikes")
+    parser.add_argument("--white-thresh", type=float, default=242.0, help="Mean luma ceiling flagged as white flash (default 242.0)")
+    parser.add_argument("--black-thresh", type=float, default=6.0, help="Mean luma floor flagged as near-black frame (default 6.0)")
+    parser.add_argument("--spike-thresh", type=float, default=95.0, help="Frame-to-frame luma jump flagged as abrupt spike (default 95.0)")
+    parser.add_argument("--fail-on-flashes", action="store_true", help="Treat detected white flashes under --check-flashes as hard failures")
+    parser.add_argument("--check-pacing", action="store_true", help="Measure visual shift rate (MAD) and long static holds")
+    parser.add_argument("--pacing-fps", type=float, default=2.0, help="Sampling rate Hz for pacing analysis (default 2.0)")
+    parser.add_argument("--pacing-shift-thresh", type=float, default=14.0, help="Mean pixel delta threshold for major visual shift (default 14.0)")
+    parser.add_argument("--static-hold-thresh", type=float, default=1.5, help="Low-motion MAD threshold for static holds (default 1.5)")
+    parser.add_argument("--static-hold-s", type=float, default=2.0, help="Minimum static-hold duration in seconds (default 2.0)")
     parser.add_argument("--check-silence", action="store_true", help="Scan audio for unexpected silence runs >= --max-silence-s")
     parser.add_argument("--max-silence-s", type=float, default=4.0, help="Long silence threshold in seconds")
     parser.add_argument("--skip-decode", action="store_true", help="Skip full stream decode check")
@@ -285,6 +467,20 @@ def main() -> int:
     if args.video.stat().st_size == 0:
         return fail("EMPTY_RENDER_FILE", f"Render file is 0 bytes: {args.video}")
 
+    for flag, val, lo, hi in [
+        ("white-thresh", args.white_thresh, 0.0, 255.0),
+        ("black-thresh", args.black_thresh, 0.0, 255.0),
+        ("spike-thresh", args.spike_thresh, 0.1, 255.0),
+        ("pacing-fps", args.pacing_fps, 0.1, 120.0),
+        ("pacing-shift-thresh", args.pacing_shift_thresh, 0.0, 255.0),
+        ("static-hold-thresh", args.static_hold_thresh, 0.0, 255.0),
+        ("static-hold-s", args.static_hold_s, 0.1, 3600.0),
+        ("max-black-s", args.max_black_s, 0.05, 3600.0),
+        ("max-silence-s", args.max_silence_s, 0.05, 3600.0),
+    ]:
+        if not math.isfinite(val) or val < lo or val > hi:
+            return fail("INVALID_ARGUMENT", f"--{flag} must be finite and within [{lo}, {hi}], got {val}")
+
     try:
         ffprobe = find_bin("ffprobe", args.ffmpeg_dir)
         ffmpeg = find_bin("ffmpeg", args.ffmpeg_dir)
@@ -293,7 +489,7 @@ def main() -> int:
 
     probe_raw = subprocess.run(
         [ffprobe, "-v", "error", "-show_entries",
-         "stream=index,codec_type,codec_name,pix_fmt,width,height,r_frame_rate,avg_frame_rate,nb_frames,sample_rate,channels,bit_rate",
+         "stream=index,codec_type,codec_name,pix_fmt,color_space,color_primaries,color_transfer,width,height,r_frame_rate,avg_frame_rate,nb_frames,duration,sample_rate,channels,bit_rate",
          "-show_entries", "format=duration,size,bit_rate", "-of", "json", str(args.video)],
         capture_output=True, text=True,
     )
@@ -328,12 +524,27 @@ def main() -> int:
             failures.append(f"Video codec mismatch: got {v_stream.get('codec_name')}, expected {args.expected_vcodec}")
         if args.expected_pix_fmt and v_stream.get("pix_fmt") != args.expected_pix_fmt:
             failures.append(f"Pixel format mismatch: got {v_stream.get('pix_fmt')}, expected {args.expected_pix_fmt}")
+        if args.expected_color_space:
+            cs = v_stream.get("color_space")
+            cp = v_stream.get("color_primaries")
+            if cs != args.expected_color_space and cp != args.expected_color_space:
+                failures.append(
+                    f"Color space mismatch: got color_space={cs}, color_primaries={cp}, expected {args.expected_color_space}"
+                )
 
-    dur_raw = fmt.get("duration")
-    dur_val = float(dur_raw) if dur_raw is not None else None
+    dur_val = parse_float(fmt.get("duration"))
+    v_dur_val = parse_float((v_stream or {}).get("duration"))
+    a_dur_val = parse_float((a_stream or {}).get("duration"))
+
     if args.expected_duration is not None:
-        if dur_val is None or not math.isfinite(dur_val) or abs(dur_val - args.expected_duration) > args.duration_tolerance:
+        if dur_val is None or abs(dur_val - args.expected_duration) > args.duration_tolerance:
             failures.append(f"Duration mismatch: got {dur_val}s, expected {args.expected_duration}s (+-{args.duration_tolerance}s)")
+
+    if v_dur_val is not None and a_dur_val is not None and (a_dur_val - v_dur_val) > 0.05:
+        warnings.append(
+            f"Audio stream ({a_dur_val:.3f}s) exceeds video stream ({v_dur_val:.3f}s) by {a_dur_val - v_dur_val:.3f}s "
+            f"(possible AAC priming overrun; consider finalizing with -t <exact_dur> -shortest)."
+        )
 
     if not a_stream:
         if args.allow_no_audio:
@@ -382,10 +593,45 @@ def main() -> int:
             failures.append(f"Digital full-scale audio clipping detected: {clipped_samples} clipped samples.")
 
     black_runs = None
-    if args.check_black_frames and v_stream:
-        black_runs = detect_black_runs(ffmpeg, args.video, fps_actual or 30.0, min_black_s=args.max_black_s)
+    flash_audit = None
+    pacing_audit = None
+    if v_stream and (args.check_black_frames or args.check_flashes or args.check_pacing):
+        try:
+            black_runs, flash_audit, pacing_audit = analyze_video_visual_metrics(
+                ffmpeg=ffmpeg,
+                video=args.video,
+                fps=fps_actual or 30.0,
+                check_black=args.check_black_frames,
+                max_black_s=args.max_black_s,
+                check_flashes=args.check_flashes,
+                white_thresh=args.white_thresh,
+                black_thresh=args.black_thresh,
+                spike_thresh=args.spike_thresh,
+                check_pacing=args.check_pacing,
+                pacing_fps=args.pacing_fps,
+                pacing_shift_thresh=args.pacing_shift_thresh,
+                static_hold_thresh=args.static_hold_thresh,
+                static_hold_s=args.static_hold_s,
+            )
+        except Exception as exc:
+            failures.append(f"Visual luminance/pacing scan failed: {exc}")
         if black_runs:
             warnings.append(f"Detected {len(black_runs)} dark/black interval(s) >= {args.max_black_s}s; verify intentionality visually.")
+        if flash_audit:
+            wf_cnt = flash_audit["white_flash_count"]
+            sp_cnt = flash_audit["abrupt_spike_count"]
+            if wf_cnt > 0:
+                msg = f"Detected {wf_cnt} white-flash frame(s) (mean luma >= {args.white_thresh}); inspect frames visually."
+                if args.fail_on_flashes:
+                    failures.append(msg)
+                else:
+                    warnings.append(msg)
+            if sp_cnt > 0:
+                warnings.append(f"Detected {sp_cnt} abrupt frame-to-frame luminance spike(s) (|delta| >= {args.spike_thresh}).")
+        if pacing_audit and pacing_audit["static_hold_ratio"] > 0.25:
+            warnings.append(
+                f"Elevated static-hold ratio ({pacing_audit['static_hold_ratio'] * 100:.1f}% of duration in >= {args.static_hold_s}s low-motion holds); verify intentionality for genre."
+            )
 
     silence_runs = None
     if args.check_silence and a_stream:
@@ -410,15 +656,19 @@ def main() -> int:
         "video": str(args.video),
         "sha256": sha256,
         "format": fmt,
+        "video_duration_s": round(v_dur_val, 6) if v_dur_val is not None else None,
+        "audio_duration_s": round(a_dur_val, 6) if a_dur_val is not None else None,
         "video_stream": v_stream,
         "audio_stream": a_stream,
         "loudness": loudness,
         "clipped_samples": clipped_samples,
         "black_frame_runs": black_runs,
+        "flash_audit": flash_audit,
+        "pacing_audit": pacing_audit,
         "silence_runs": silence_runs,
         "full_decode_passed": decode_ok,
         "visual_quality_verified": False,
-        "verification_note": "Stream decode & loudness passing proves technical integrity only; visually inspect boundary/content stills.",
+        "verification_note": "Stream decode, flash, pacing & loudness metrics prove technical telemetry only; visually inspect QA stills and encoded-MP4 playback.",
         "warnings": warnings,
         "failures": failures,
     }
