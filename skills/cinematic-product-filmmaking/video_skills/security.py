@@ -177,6 +177,39 @@ def _expand_win_short_path(path_str: str) -> str:
     return path_str
 
 
+def _normalize_root_alias_prefix(root_real: Path, root_orig_norm: Path, norm: Path) -> Path:
+    """Map an ancestor alias prefix of *norm* that resolves to *root_real* (e.g. macOS
+    /var -> /private/var or a symlinked parent mount above the workspace) onto *root_real*,
+    preserving the entire remaining relative tail for strict per-component symlink checks.
+
+    Walking top-down (shortest prefix first) guarantees internal symlinks inside *root_real*
+    (including symlinks pointing back to *root_real*) are never skipped.
+    """
+    parts = norm.parts
+    if not parts:
+        return norm
+    root_real_cmp = os.path.normcase(str(root_real))
+    root_orig_cmp = os.path.normcase(str(root_orig_norm))
+    cur = Path(parts[0])
+    for idx in range(len(parts)):
+        if idx > 0:
+            cur = cur / parts[idx]
+        cur_str = str(cur)
+        try:
+            cur_real = _strip_win_extended_prefix(os.path.realpath(cur_str))
+        except OSError:
+            continue
+        if os.path.normcase(cur_real) == root_real_cmp:
+            # Reject direct external symlink pointing at root_real unless it is the caller's own root path
+            if _is_reparse_or_symlink(cur) and os.path.normcase(cur_str) != root_orig_cmp:
+                continue
+            mapped = root_real
+            for tail_part in parts[idx + 1 :]:
+                mapped = mapped / tail_part
+            return mapped
+    return norm
+
+
 def ensure_within_root(
     root: Path,
     candidate: str | Path,
@@ -188,6 +221,7 @@ def ensure_within_root(
     if not raw_str or "\x00" in raw_str:
         raise SecurityBoundaryError("INVALID_PATH", f"Malformed or NUL-containing path rejected: {candidate!r}")
 
+    root_orig_norm = Path(os.path.normpath(_strip_win_extended_prefix(str(root))))
     root_real = Path(_strip_win_extended_prefix(os.path.realpath(str(root))))
     cand_clean = _strip_win_extended_prefix(raw_str)
     cand_path = Path(cand_clean)
@@ -200,8 +234,12 @@ def ensure_within_root(
     norm = Path(norm_str)
     try:
         norm.relative_to(root_real)
-    except ValueError as exc:
-        raise SecurityBoundaryError("PATH_TRAVERSAL", f"Path escapes workspace root: {candidate!r}") from exc
+    except ValueError:
+        norm = _normalize_root_alias_prefix(root_real, root_orig_norm, norm)
+        try:
+            norm.relative_to(root_real)
+        except ValueError as exc:
+            raise SecurityBoundaryError("PATH_TRAVERSAL", f"Path escapes workspace root: {candidate!r}") from exc
 
     # Walk components under root_real to catch symlinks or Windows junctions pointing outside root
     rel_parts = norm.relative_to(root_real).parts

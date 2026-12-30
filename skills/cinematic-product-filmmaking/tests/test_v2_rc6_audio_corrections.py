@@ -363,6 +363,75 @@ class TestRC6AudioCorrections(unittest.TestCase):
             self.assertTrue(parsed["ok"])
             self.assertIn("テスト", parsed["project_path"])
 
+    def test_symlinked_parent_root_alias_preserves_internal_symlink_and_traversal_guards(self) -> None:
+        from unittest import mock
+        from video_skills import SecurityBoundaryError
+        from video_skills.security import ensure_within_root
+
+        with tempfile.TemporaryDirectory() as td:
+            base = Path(td)
+            real_parent = base / "private_var"
+            ws = real_parent / "ws"
+            ws.mkdir(parents=True)
+            outside = base / "outside.txt"
+            outside.write_text("secret", encoding="utf-8")
+
+            # On POSIX (Linux/macOS), verify real OS symlinked parent directory (macOS /var -> /private/var class)
+            if os.name != "nt":
+                alias_parent = base / "var_alias"
+                os.symlink(real_parent, alias_parent)
+                alias_ws = alias_parent / "ws"
+                ws_resolved = ws.resolve()
+
+                # 1. Legitimate file accessed through symlinked parent alias succeeds
+                ok_path = ensure_within_root(ws_resolved, alias_ws / "film.project.json")
+                self.assertEqual(ok_path, ws_resolved / "film.project.json")
+
+                # 2. Traversal through symlinked parent alias is still blocked
+                with self.assertRaises(SecurityBoundaryError):
+                    ensure_within_root(ws_resolved, alias_ws / ".." / "escape.json")
+
+                # 3. Internal symlink escaping root is still blocked even via parent alias
+                evil_link = ws / "evil_link"
+                os.symlink(outside, evil_link)
+                with self.assertRaises(SecurityBoundaryError) as ctx_evil:
+                    ensure_within_root(ws_resolved, alias_ws / "evil_link")
+                self.assertIn(ctx_evil.exception.code, {"SYMLINK_OR_JUNCTION_BLOCKED", "SYMLINK_ESCAPE"})
+
+                # 4. Internal symlink looping back to workspace root is NOT skipped by top-down alias walk
+                loop_link = ws / "loop_link"
+                os.symlink(ws_resolved, loop_link)
+                with self.assertRaises(SecurityBoundaryError) as ctx_loop:
+                    ensure_within_root(ws_resolved, alias_ws / "loop_link" / "film.project.json")
+                self.assertEqual(ctx_loop.exception.code, "SYMLINK_OR_JUNCTION_BLOCKED")
+
+                # 5. Direct external symlink pointing straight to workspace root is rejected
+                direct_alias = base / "direct_ws_link"
+                os.symlink(ws_resolved, direct_alias)
+                with self.assertRaises(SecurityBoundaryError):
+                    ensure_within_root(ws_resolved, direct_alias / "film.project.json")
+            else:
+                # On Windows without symlink privilege, verify alias-prefix mapping logic deterministically
+                ws_real = ws.resolve()
+                real_parent_str = str(real_parent.resolve())
+                fake_alias_parent = base / "var_alias"
+                fake_alias_parent_str = str(fake_alias_parent)
+                fake_alias_ws = fake_alias_parent / "ws"
+                orig_realpath = os.path.realpath
+
+                def _fake_realpath(p: str, *, strict: bool = False) -> str:
+                    ps = str(p)
+                    if os.path.normcase(ps).startswith(os.path.normcase(fake_alias_parent_str)):
+                        rel = ps[len(fake_alias_parent_str) :]
+                        return real_parent_str + rel
+                    return orig_realpath(p, strict=strict)
+
+                with mock.patch("os.path.realpath", side_effect=_fake_realpath):
+                    ok_path = ensure_within_root(ws_real, fake_alias_ws / "film.project.json")
+                    self.assertEqual(ok_path, ws_real / "film.project.json")
+                    with self.assertRaises(SecurityBoundaryError):
+                        ensure_within_root(ws_real, fake_alias_ws / ".." / "escape.json")
+
 
 if __name__ == "__main__":
     unittest.main()
