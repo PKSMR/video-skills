@@ -1,36 +1,44 @@
 # Audio & Sound Design Plan — `<PROJECT_NAME>`
 
-## 1. Loudness, Ducking & Exact-Duration Mastering Architecture
+## 1. Audio Spotting Sheet (Answer Before Creating Stems)
 
-| Bus / Stem | Canonical Target (Matches `references/audio-and-captions.md`) | Rules |
-|---|---|---|
-| Narration (`01_narration_stem.wav`) | `-16.0 LUFS` integrated, `-1.5 dBTP` peak (`48 kHz`) | Standalone voice-only masters via `normalize_vo.py`; preserve raw takes untouched |
-| Live Recording Speech | Match narration at `-16.0 to -16.5 LUFS` during spoken region | Measure raw clip loudness first; mute VO over `[clipStart - 0.3s, clipEnd + 0.5s]` |
-| Music Bed Under Speech *(Cinema Vocal-Pocket Standard)* | `-6 to -9 dB` broadband duck + **`-3 to -4 dB` carve in `900–3600 Hz`** | Keeps bass, percussion, and soaring highs alive without masking speech (or use `-32 to -36 LUFS` flat-gain fallback for simple Remotion inline mixes) |
-| Music Bed (Instrumental Gaps `>= 0.7s`) | `-20 to -26 LUFS` (`4–10 LU` below speech) | Duck down `0.25–0.35s` pre-VO; recover crisply `0.35–0.55s` post-VO; smooth `1.2–2.0s` outro resolve |
-| Ambience & Procedural SFX (`03/04` stems) | Peaks `12–18 dB` below speech | Never stack identical hits within `0.1s`; avoid harsh treble clutter (`> 2.5 kHz`) |
-| Final Stereo Master (`00_master.wav`) | `-14.0 to -15.5 LUFS` (web/hackathon), `<= -1.0 dBTP`, `0` clips | Build to **exact** `round(duration_s * 48000)` samples; finalize MP4 with `-t <exact_dur> -shortest` to avoid AAC priming overrun |
+- **Audio Driver:** `narration_led | music_led | visual_led | documentary_ambient | muted_first`
+- **Emotional Arc & Sonic Identity:** `<TIMBRAL PALETTE & PROGRESSION — e.g. felt piano + aluminum detents, OR dry field room tone, OR 120 BPM syncopated electronic>`
+- **Playback Environment:** `<LAPTOP / MOBILE / STUDIO / MUTED AUTOPLAY>`
+- **Hardware & Provider Selection (`python -m video_skills doctor`):** `<USER RECORDING | LICENSED TRACK | KOKORO-ONNX (24->48 kHz) | FLUIDSYNTH + SF2 | GPU MODEL | PROCEDURAL>`
+- **Strategic Silence / Contrast Breaths:** `<EXACT TIMESTAMPS OF 0.4–1.2 s BREATHS OR BRAKES>`
 
 ---
 
-## 2. Multi-Movement Licensed Music Cue Map
+## 2. Loudness, Dialogue Foreground Law & Exact-Duration Mastering
 
-- **Source & Verified License:** `<TRACK_TITLE_1 / TRACK_TITLE_2>` by `<COMPOSER>` (`<LICENSE_URL>`) — verified commercial/hackathon permissible; on-screen credit string: `<EXACT_CREDIT>`
-- **Movement 1 (`0.0s – <T_REVEAL>`):** `<TENSION / PULSE>` — establishes immediate stakes and momentum
-- **Breath / Riser (`<T_REVEAL - 0.7s> – <T_REVEAL>`):** Brief acoustic hush/riser clearing space for the product reveal drop
-- **Movement 2 (`<T_REVEAL> – <T_BREAKDOWN>`):** `<ENERGY_DROP_AND_DRIVE>` — propels product & engineering proof
-- **Movement 3 (`<T_BREAKDOWN> – <T_CLIMAX>`):** `<ANALYTICAL_TENSION / PROOF_SWELL>` — underlines boundary/failure proof then builds into live architecture
-- **Movement 4 (`<T_CLIMAX> – <END>`):** `<RESOLUTION_AND_TAIL>` — warm emotional lift resolving cleanly to `0` at exact final frame
+> **DIALOGUE FOREGROUND LAW (Narrated Films Only):** Whenever narration carries important information, speech intelligibility takes strict priority (`+8 to +12 dB` active-speech DMR measured on isolated stems via `python -m video_skills qa --voice-stem ... --music-stem ...`). Omit dialogue-first ducking on non-narrated / music-led films.
 
-## 3. SFX Event Table
+| Bus / Stem | Target (Matches `references/audio-and-captions.md` & `video_skills/audio_profiles.py`) | Rules |
+|---|---|---|
+| Narration *(if narrated)* | `-16.0 LUFS` integrated, `-1.5 dBTP` (`48 kHz`) | Human recording preferred; standalone masters via `normalize_vo.py`; keep raw takes untouched; enforce zero phrase overlap |
+| Live Recording Speech *(if applicable)* | Match narration (`-16.0 to -16.5 LUFS`) during spoken region | Measure raw clip loudness first; mute VO over `[clipStart - 0.3s, clipEnd + 0.5s]` |
+| Music Under Speech *(Phrase-Aware Vocal-Pocket)* | Target **`+8 to +12 dB` active-speech DMR** (`-6 to -10 dB` phrase-held dip + `-2 to -4 dB` carve in `900–3600 Hz`) | Merge gaps `< 0.55 s` (zero word-to-word pumping); ramp down **`80–150 ms` pre-speech**, hold through phrase, recover **`400–800 ms`** into speech-free music (`ducking_profile="phrase_vocal_pocket"`) |
+| Music (Speech-Free / Music-Led) | Matches selected profile (`music_led` `-14.5 LUFS`, `dialogue_explainer` `-16.0 LUFS`, `broadcast_ebu_r128` `-23.0 LUFS`) | Full musical energy, bass, percussion, and harmonic swells bloom naturally when narration pauses or is absent |
+| Material Foley & Ambience | Peaks `12–18 dB` below primary bus | Motivated by physical motion only; never spam generic UI clicks/whooshes |
+| Final Stereo Master (`48 kHz`) | Pre-encode WAV headroom **`-1.6 to -1.8 dBTP`** (linear `LRA >= 14` on voice-first mixes) so delivered AAC MP4 meets target LUFS and **`<= -1.0 dBTP`**, `0` clips | Build to **exact** `round(duration_s * 48000)` samples; mux with `-t <exact_dur> -shortest -movflags +faststart`; verify delivered MP4 `input_i` (NEVER `output_i`) + `--check-stereo` |
 
-| Global Time (`s`) | File | Event Trigger | Gain |
-|---:|---|---|---:|
-| `<T1>` | `wipe-whoosh.wav` | `<SCENE_TRANSITION_OR_RISER>` | `0.18` |
-| `<T2>` | `card-pop.wav` | `<BADGE_OR_METRIC_LOCK>` | `0.16` |
-| `<T3>` | `ui-confirm.wav` | `<VERIFIED_STATE_OR_EXPORT>` | `0.24` |
+---
 
-## 4. Verification & Direct Listening Sign-Off
+## 3. Musical Arrangement / Cue Map
 
-- **Caption Sync Source:** `<faster-whisper / WhisperX with --asr-prompt | --phrase-fallback | RMS fallback (approx)>`
-- **Direct Listening Audit Slices:** List exact audition slices verified by ear (never claim listening without playback): `<01_open_to_problem, 02_reveal_drop, 03_climax_proof, 04_outro>`
+- **Source & 4-Way License Record:** `<TRACK / PROVIDER>` — Code license: `<...>`, Weights/SoundFont license: `<...>`, Output/Sync rights: `<...>`, Required Credit: `<...>`
+- **Act / Section Progression:** `<Hook -> Establishment -> Development -> Build -> Break -> Climax -> Resolution>` with exact timestamps `[start_s, end_s)`
+
+## 4. Material Foley & Sound-Bridge Cue Table
+
+| Global Time (`s`) | Sound / Material | Visual Action or Bridge Trigger | Role (`Anticipation | Transient | Body | Detail | Decay | J/L-Cut`) |
+|---:|---|---|---|
+| `<T1>` | `<SPECIFIC MATERIAL SOUND>` | `<PHYSICAL MOTION / CUT>` | `<ROLE>` |
+
+## 5. Verification & Modality-Honest Sign-Off
+
+- **Delivered MP4 Telemetry (`verify_render.py --measure-loudness --no-clipping --check-stereo`):** `measured_integrated_lufs`, `measured_true_peak_dbtp`, `clipped_samples`, `stereo_correlation`, `mono_sum_loss_db`
+- **Isolated-Stem DMR (`video_skills qa --voice-stem ... --music-stem ...`):** `active_dmr_db`, `worst_phrase_dmr_db`, `speech_free_music_recovery_db` *(or `not_applicable_music_led`)*
+- **Caption Sync Source *(if captioned)*:** `<faster-whisper | whisper-cpp | pre-computed asrWords | phrase_fallback | rms_estimated>`
+- **Direct Listening Audit:** `<EXACT PLAYBACK SLICES AUDITIONED BY EAR — or explicit LISTENING_NOT_EXECUTED>`

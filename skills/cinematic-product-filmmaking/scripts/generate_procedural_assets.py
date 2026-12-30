@@ -56,7 +56,12 @@ def encode_rgba_png(size: int, pixels: list[tuple[int, int, int, int]]) -> bytes
     return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", idat) + chunk(b"IEND", b"")
 
 
-def generate_grain_tile(out_path: Path, size: int = 512, seed: int = 42, overwrite: bool = False) -> None:
+def generate_grain_tile(out_path: Path, size: int = 512, seed: int = 42, overwrite: bool = False, neutral: bool = False) -> None:
+    """Generate a seamless deterministic RGBA grain tile.
+
+    Default (neutral=False) preserves legacy warm paper tint (tone, tone-2, tone-6).
+    Pass neutral=True (--neutral) for strict grayscale RGB equality (tone, tone, tone).
+    """
     if size < 16 or size > 4096:
         raise ValueError(f"--grain-size must be in [16, 4096], got {size}")
     rng = random.Random(seed)
@@ -64,7 +69,10 @@ def generate_grain_tile(out_path: Path, size: int = 512, seed: int = 42, overwri
     for _ in range(size * size):
         tone = max(0, min(255, int(rng.gauss(128, 36))))
         alpha = rng.randint(14, 42)
-        pixels.append((tone, max(0, tone - 2), max(0, tone - 6), alpha))
+        if neutral:
+            pixels.append((tone, tone, tone, alpha))
+        else:
+            pixels.append((tone, max(0, tone - 2), max(0, tone - 6), alpha))
     atomic_write_bytes(out_path, encode_rgba_png(size, pixels), overwrite)
 
 
@@ -91,7 +99,7 @@ def write_wav_atomic(path: Path, samples: list[float], sample_rate: int, overwri
         raise
 
 
-def synth_sfx(sfx_dir: Path, sr: int = 44100, seed: int = 100, overwrite: bool = False) -> list[str]:
+def synth_sfx(sfx_dir: Path, sr: int = 48000, seed: int = 100, overwrite: bool = False) -> list[str]:
     if sr < 8000 or sr > 192000:
         raise ValueError(f"--sample-rate must be in [8000, 192000], got {sr}")
     files: list[str] = []
@@ -161,13 +169,14 @@ def main() -> int:
     parser.add_argument("--grain-out", type=Path, default=Path("public/assets/textures/paper-grain-512.png"))
     parser.add_argument("--grain-size", type=int, default=512)
     parser.add_argument("--sfx-dir", type=Path, default=Path("public/audio/sfx"))
-    parser.add_argument("--sample-rate", type=int, default=44100)
+    parser.add_argument("--sample-rate", type=int, default=48000, help="Output WAV sample rate Hz (default 48000 to match video pipeline)")
     parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--neutral", action="store_true", help="Emit strict neutral grayscale grain (R=G=B) instead of legacy warm tint")
     parser.add_argument("--overwrite", action="store_true", help="Allow overwriting existing generated assets")
     args = parser.parse_args()
 
     try:
-        generate_grain_tile(args.grain_out, args.grain_size, args.seed, args.overwrite)
+        generate_grain_tile(args.grain_out, args.grain_size, args.seed, args.overwrite, neutral=args.neutral)
         sfx_files = synth_sfx(args.sfx_dir, args.sample_rate, args.seed, args.overwrite)
     except Exception as exc:
         print(json.dumps({"ok": False, "error": str(exc)}), file=sys.stderr)

@@ -21,17 +21,59 @@ Dependencies: Python 3.10+, ffprobe/ffmpeg (PATH, --ffmpeg-dir, or local @remoti
 from __future__ import annotations
 
 import argparse
+import array
 import hashlib
 import json
 import math
 import os
 import re
 import shutil
+import signal
 import struct
 import subprocess
 import sys
+import threading
 from pathlib import Path
 from typing import Any
+
+
+def terminate_process_tree(proc: subprocess.Popen) -> None:
+    if proc.poll() is not None:
+        return
+    try:
+        if os.name == "nt":
+            subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)], capture_output=True, text=True, timeout=10)
+        else:
+            os.killpg(os.getpgid(proc.pid), signal.SIGTERM)
+            try:
+                proc.wait(timeout=2)
+            except subprocess.TimeoutExpired:
+                os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
+    except Exception:
+        pass
+    try:
+        if proc.poll() is None:
+            proc.kill()
+    except Exception:
+        pass
+
+
+def run_cmd_with_timeout(cmd: list[str], timeout_s: float | None = 1800.0) -> subprocess.CompletedProcess[str]:
+    effective_timeout = None if (timeout_s is None or timeout_s == 0) else float(timeout_s)
+    popen_kwargs: dict[str, Any] = {"stdout": subprocess.PIPE, "stderr": subprocess.PIPE, "text": True, "encoding": "utf-8", "errors": "replace"}
+    if os.name != "nt":
+        popen_kwargs["start_new_session"] = True
+    proc = subprocess.Popen(cmd, **popen_kwargs)
+    try:
+        stdout, stderr = proc.communicate(timeout=effective_timeout)
+    except subprocess.TimeoutExpired as exc:
+        terminate_process_tree(proc)
+        try:
+            proc.communicate(timeout=5)
+        except Exception:
+            pass
+        raise TimeoutError(f"Subprocess timed out after {effective_timeout}s: {cmd[0]}") from exc
+    return subprocess.CompletedProcess(cmd, proc.returncode, stdout, stderr)
 
 
 def fail(code: str, message: str, exit_code: int = 1) -> int:
@@ -142,6 +184,18 @@ def read_png_stream_gray_frames(stream) -> Any:
         raw = zlib.decompress(bytes(idat))
         bpp = 1 if color_type == 0 else (3 if color_type == 2 else (4 if color_type == 6 else 3))
         stride = width * bpp
+        row_step = stride + 1
+        # F-009 fast path: 8-bit grayscale (-vf format=gray) + filter=none (-pred none)
+        if bpp == 1 and len(raw) >= height * row_step and all(raw[y * row_step] == 0 for y in range(height)):
+            out_fast = bytearray(width * height)
+            for y in range(height):
+                s0 = y * row_step + 1
+                out_fast[y * width : (y + 1) * width] = raw[s0 : s0 + width]
+            gray = bytes(out_fast)
+            mean_y = sum(gray) / max(1, len(gray))
+            yield gray, mean_y
+            continue
+
         recon = bytearray(height * stride)
         in_p = 0
         out_p = 0
@@ -192,13 +246,49 @@ def analyze_video_visual_metrics(
     pacing_shift_thresh: float,
     static_hold_thresh: float,
     static_hold_s: float,
+    timeout_s: float = 1800.0,
 ) -> tuple[list[dict] | None, dict[str, Any] | None, dict[str, Any] | None]:
     """Single-pass stripped-FFmpeg-safe visual scan for black runs, every-frame flashes, and pacing/static holds."""
+    popen_kwargs: dict[str, Any] = {"stdout": subprocess.PIPE, "stderr": subprocess.PIPE}
+    if os.name != "nt":
+        popen_kwargs["start_new_session"] = True
     proc = subprocess.Popen(
-        [ffmpeg, "-v", "error", "-i", str(video), "-vf", "scale=64:36", "-an", "-f", "image2pipe", "-c:v", "png", "-"],
-        stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        [
+            ffmpeg, "-v", "error", "-i", str(video),
+            "-vf", "scale=64:36,format=gray", "-an",
+            "-f", "image2pipe", "-c:v", "png", "-pred", "none", "-compression_level", "0", "-",
+        ],
+        **popen_kwargs,
     )
     assert proc.stdout is not None and proc.stderr is not None
+
+    # Concurrent bounded stderr drain prevents pipe-buffer deadlock when FFmpeg logs >64 KiB warnings
+    stderr_buf = bytearray()
+    stderr_max = 256 * 1024
+
+    def _drain_stderr_vis() -> None:
+        try:
+            while True:
+                ch = proc.stderr.read(65536)
+                if not ch:
+                    break
+                if len(stderr_buf) < stderr_max:
+                    stderr_buf.extend(ch[: stderr_max - len(stderr_buf)])
+        except Exception:
+            pass
+
+    t_err = threading.Thread(target=_drain_stderr_vis, daemon=True)
+    t_err.start()
+
+    timed_out = [False]
+    timer: threading.Timer | None = None
+    if timeout_s and timeout_s > 0:
+        def _kill() -> None:
+            timed_out[0] = True
+            terminate_process_tree(proc)
+        timer = threading.Timer(timeout_s, _kill)
+        timer.daemon = True
+        timer.start()
 
     black_runs: list[dict] = []
     run_start: float | None = None
@@ -281,11 +371,29 @@ def analyze_video_visual_metrics(
             if dur >= max_black_s:
                 black_runs.append({"start_s": round(run_start, 3), "end_s": round(t, 3), "duration_s": round(dur, 3)})
     finally:
-        proc.stdout.close()
-        stderr_txt = proc.stderr.read().decode("utf-8", errors="replace").strip()
-        proc.stderr.close()
-        rc = proc.wait()
+        if timer is not None:
+            timer.cancel()
+        try:
+            proc.stdout.close()
+        except Exception:
+            pass
+        if proc.poll() is None and timed_out[0]:
+            terminate_process_tree(proc)
+        try:
+            rc = proc.wait(timeout=5.0)
+        except subprocess.TimeoutExpired:
+            terminate_process_tree(proc)
+            rc = proc.wait(timeout=2.0)
+        t_err.join(timeout=1.5)
+        if not t_err.is_alive():
+            try:
+                proc.stderr.close()
+            except Exception:
+                pass
+        stderr_txt = bytes(stderr_buf).decode("utf-8", errors="replace").strip()
 
+    if timed_out[0]:
+        raise TimeoutError(f"Visual luminance/pacing scan timed out after {timeout_s}s")
     if rc != 0:
         raise RuntimeError(f"Visual luminance/pacing decode failed (exit {rc}): {stderr_txt}")
     if idx == 0:
@@ -369,56 +477,330 @@ def analyze_video_visual_metrics(
     return (black_runs if check_black else None), flash_report, pacing_report
 
 
-def detect_long_silences(ffmpeg: str, video: Path, max_silence_s: float) -> list[dict]:
-    res = subprocess.run(
+def detect_long_silences(ffmpeg: str, video: Path, max_silence_s: float, timeout_s: float = 1800.0) -> list[dict]:
+    res = run_cmd_with_timeout(
         [ffmpeg, "-hide_banner", "-i", str(video), "-vn", "-af", f"silencedetect=noise=-50dB:d={max_silence_s}", "-f", "null", "-"],
-        capture_output=True, text=True,
+        timeout_s=timeout_s,
     )
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from video_skills.media_utils import parse_silencedetect_stderr
+    parsed = parse_silencedetect_stderr(res.stderr)
     events: list[dict] = []
-    for line in res.stderr.splitlines():
-        ms = re.search(r"silence_start:\s*([0-9.]+)", line)
-        me = re.search(r"silence_end:\s*([0-9.]+)\s*\|\s*silence_duration:\s*([0-9.]+)", line)
-        if ms:
-            events.append({"silence_start_s": float(ms.group(1))})
-        elif me and events:
-            events[-1]["silence_end_s"] = float(me.group(1))
-            events[-1]["silence_duration_s"] = float(me.group(2))
+    for ev in parsed["events"]:
+        item: dict[str, Any] = {"silence_start_s": ev["silence_start"]}
+        if "silence_end" in ev:
+            item["silence_end_s"] = ev["silence_end"]
+        if "silence_duration" in ev:
+            item["silence_duration_s"] = ev["silence_duration"]
+        events.append(item)
     return events
 
 
-def count_pcm_clipped_samples(ffmpeg: str, video: Path) -> int:
-    proc = subprocess.Popen(
-        [ffmpeg, "-v", "error", "-i", str(video), "-vn", "-c:a", "pcm_s16le", "-f", "wav", "-"],
-        stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-    )
-    assert proc.stdout is not None and proc.stderr is not None
+def _read_exact(stream: Any, buf: bytearray, n: int) -> bytes:
+    while len(buf) < n:
+        chunk = stream.read(max(65536, n - len(buf)))
+        if not chunk:
+            break
+        buf.extend(chunk)
+    if len(buf) < n:
+        raise RuntimeError(f"Unexpected EOF while parsing WAV RIFF stream (needed {n} bytes, got {len(buf)}).")
+    out = bytes(buf[:n])
+    del buf[:n]
+    return out
+
+
+def count_clipped_from_wav_stream(stream: Any) -> int:
+    """Parse a RIFF/WAVE pcm_s16le stream safely with chunk walking and 1-byte odd-chunk carry."""
+    buf = bytearray()
+    riff_hdr = _read_exact(stream, buf, 12)
+    if riff_hdr[:4] != b"RIFF" or riff_hdr[8:12] != b"WAVE":
+        raise RuntimeError(f"Invalid WAV RIFF header: {riff_hdr[:12]!r}")
+
+    data_size: int | None = None
+    while True:
+        ck_hdr = _read_exact(stream, buf, 8)
+        ck_id = ck_hdr[:4]
+        ck_size = struct.unpack("<I", ck_hdr[4:8])[0]
+        if ck_id == b"data":
+            data_size = None if ck_size == 0xFFFFFFFF else ck_size
+            break
+        skip_bytes = ck_size + (ck_size & 1)  # RIFF chunks are 2-byte word aligned
+        remaining_skip = skip_bytes
+        while remaining_skip > 0:
+            if buf:
+                take = min(len(buf), remaining_skip)
+                del buf[:take]
+                remaining_skip -= take
+            else:
+                chunk = stream.read(min(65536, remaining_skip))
+                if not chunk:
+                    raise RuntimeError("Unexpected EOF while skipping WAV metadata chunk.")
+                if len(chunk) > remaining_skip:
+                    buf.extend(chunk[remaining_skip:])
+                    remaining_skip = 0
+                else:
+                    remaining_skip -= len(chunk)
+
     clipped = 0
-    header = bytearray()
-    past_data = False
-    try:
-        while True:
-            chunk = proc.stdout.read(65536)
+    carry = b""
+    bytes_remaining = data_size
+    while True:
+        if buf:
+            chunk = bytes(buf)
+            buf.clear()
+        else:
+            chunk = stream.read(65536)
             if not chunk:
                 break
-            if not past_data:
-                header.extend(chunk)
-                idx = header.find(b"data")
-                if idx == -1 or len(header) < idx + 8:
-                    continue
-                chunk = bytes(header[idx + 8:])
-                header.clear()
-                past_data = True
-            rem = len(chunk) % 2
-            if rem:
-                chunk = chunk[:-rem]
-            if chunk:
-                samples = struct.unpack(f"<{len(chunk) // 2}h", chunk)
-                clipped += sum(1 for s in samples if s >= 32767 or s <= -32767)
-    finally:
-        proc.stdout.close()
-        proc.stderr.close()
-        proc.wait()
+        if bytes_remaining is not None:
+            if bytes_remaining <= 0:
+                break
+            if len(chunk) > bytes_remaining:
+                chunk = chunk[:bytes_remaining]
+            bytes_remaining -= len(chunk)
+
+        if carry:
+            chunk = carry + chunk
+            carry = b""
+        if len(chunk) & 1:
+            carry = chunk[-1:]
+            chunk = chunk[:-1]
+        if chunk:
+            arr = array.array("h")
+            arr.frombytes(chunk)
+            if sys.byteorder != "little":
+                arr.byteswap()
+            lo, hi = min(arr), max(arr)
+            if hi >= 32767 or lo <= -32767:
+                clipped += sum(1 for s in arr if s >= 32767 or s <= -32767)
     return clipped
+
+
+def count_pcm_clipped_samples(ffmpeg: str, video: Path, timeout_s: float = 1800.0) -> int:
+    popen_kwargs: dict[str, Any] = {"stdout": subprocess.PIPE, "stderr": subprocess.PIPE}
+    if os.name != "nt":
+        popen_kwargs["start_new_session"] = True
+    proc = subprocess.Popen(
+        [ffmpeg, "-v", "error", "-i", str(video), "-vn", "-c:a", "pcm_s16le", "-f", "wav", "-"],
+        **popen_kwargs,
+    )
+    assert proc.stdout is not None and proc.stderr is not None
+
+    # Concurrent bounded stderr drain prevents pipe-buffer deadlock on noisy audio decodes
+    stderr_buf = bytearray()
+    stderr_max = 256 * 1024
+
+    def _drain_stderr_pcm() -> None:
+        try:
+            while True:
+                ch = proc.stderr.read(65536)
+                if not ch:
+                    break
+                if len(stderr_buf) < stderr_max:
+                    stderr_buf.extend(ch[: stderr_max - len(stderr_buf)])
+        except Exception:
+            pass
+
+    t_err = threading.Thread(target=_drain_stderr_pcm, daemon=True)
+    t_err.start()
+
+    timed_out = [False]
+    timer: threading.Timer | None = None
+    if timeout_s and timeout_s > 0:
+        def _kill() -> None:
+            timed_out[0] = True
+            terminate_process_tree(proc)
+        timer = threading.Timer(timeout_s, _kill)
+        timer.daemon = True
+        timer.start()
+
+    clipped = 0
+    parse_err: Exception | None = None
+    try:
+        clipped = count_clipped_from_wav_stream(proc.stdout)
+    except Exception as exc:
+        parse_err = exc
+    finally:
+        if timer is not None:
+            timer.cancel()
+        try:
+            proc.stdout.close()
+        except Exception:
+            pass
+        if proc.poll() is None and timed_out[0]:
+            terminate_process_tree(proc)
+        try:
+            rc = proc.wait(timeout=5.0)
+        except subprocess.TimeoutExpired:
+            terminate_process_tree(proc)
+            rc = proc.wait(timeout=2.0)
+        t_err.join(timeout=1.5)
+        if not t_err.is_alive():
+            try:
+                proc.stderr.close()
+            except Exception:
+                pass
+        stderr_txt = bytes(stderr_buf).decode("utf-8", errors="replace").strip()
+
+    if timed_out[0]:
+        raise TimeoutError(f"PCM clipping scan timed out after {timeout_s}s")
+    if rc != 0:
+        raise RuntimeError(f"PCM clipping decode failed (exit {rc}): {stderr_txt}")
+    if parse_err is not None:
+        raise parse_err
+    return clipped
+
+
+def analyze_stereo_compatibility(ffmpeg: str, video: Path, timeout_s: float = 1800.0) -> dict[str, Any]:
+    """Streaming pure-stdlib stereo phase correlation and mono-sum loss diagnostic (O(1) memory, stripped-FFmpeg safe)."""
+    popen_kwargs: dict[str, Any] = {"stdout": subprocess.PIPE, "stderr": subprocess.PIPE}
+    if os.name != "nt":
+        popen_kwargs["start_new_session"] = True
+    proc = subprocess.Popen(
+        [ffmpeg, "-v", "error", "-i", str(video), "-vn", "-ac", "2", "-ar", "48000", "-c:a", "pcm_s16le", "-f", "wav", "pipe:1"],
+        **popen_kwargs,
+    )
+    assert proc.stdout is not None and proc.stderr is not None
+    stderr_buf = bytearray()
+    stderr_max = 128 * 1024
+
+    def _drain_err() -> None:
+        try:
+            while True:
+                ch = proc.stderr.read(65536)
+                if not ch:
+                    break
+                if len(stderr_buf) < stderr_max:
+                    stderr_buf.extend(ch[: stderr_max - len(stderr_buf)])
+        except Exception:
+            pass
+
+    t_err = threading.Thread(target=_drain_err, daemon=True)
+    t_err.start()
+    timed_out = [False]
+    timer: threading.Timer | None = None
+    if timeout_s and timeout_s > 0:
+        def _kill() -> None:
+            timed_out[0] = True
+            terminate_process_tree(proc)
+        timer = threading.Timer(timeout_s, _kill)
+        timer.daemon = True
+        timer.start()
+
+    sum_ll = 0.0
+    sum_rr = 0.0
+    sum_lr = 0.0
+    sum_mono_sq = 0.0
+    n_frames = 0
+    carry = b""
+    parse_err: Exception | None = None
+    try:
+        buf = bytearray()
+        riff_hdr = _read_exact(proc.stdout, buf, 12)
+        if riff_hdr[:4] != b"RIFF" or riff_hdr[8:12] != b"WAVE":
+            raise RuntimeError(f"Invalid WAV RIFF header: {riff_hdr[:12]!r}")
+        data_size: int | None = None
+        while True:
+            ch_hdr = _read_exact(proc.stdout, buf, 8)
+            cid = ch_hdr[:4]
+            csz = struct.unpack("<I", ch_hdr[4:8])[0]
+            if cid == b"data":
+                data_size = None if csz >= 0x7FFFFFF0 else csz
+                break
+            skip = csz + (csz & 1)
+            while skip > 0:
+                if buf:
+                    take = min(skip, len(buf))
+                    del buf[:take]
+                    skip -= take
+                else:
+                    raw_s = proc.stdout.read(min(65536, skip))
+                    if not raw_s:
+                        raise RuntimeError("Unexpected EOF skipping WAV subchunk.")
+                    skip -= len(raw_s)
+
+        remaining = data_size
+        first_chunk = bytes(buf)
+        buf.clear()
+        while True:
+            if first_chunk:
+                chunk = first_chunk
+                first_chunk = b""
+            else:
+                chunk = proc.stdout.read(65536)
+                if not chunk:
+                    break
+            if remaining is not None:
+                if remaining <= 0:
+                    break
+                if len(chunk) > remaining:
+                    chunk = chunk[:remaining]
+                remaining -= len(chunk)
+            data = carry + chunk
+            usable = (len(data) // 4) * 4
+            carry = data[usable:]
+            if usable == 0:
+                continue
+            arr = array.array("h")
+            arr.frombytes(data[:usable])
+            if sys.byteorder != "little":
+                arr.byteswap()
+            left = arr[0::2]
+            right = arr[1::2]
+            n_frames += len(left)
+            for l_s, r_s in zip(left, right):
+                lf = l_s / 32768.0
+                rf = r_s / 32768.0
+                sum_ll += lf * lf
+                sum_rr += rf * rf
+                sum_lr += lf * rf
+                mf = 0.5 * (lf + rf)
+                sum_mono_sq += mf * mf
+    except Exception as exc:
+        parse_err = exc
+    finally:
+        if timer is not None:
+            timer.cancel()
+        try:
+            proc.stdout.close()
+        except Exception:
+            pass
+        if proc.poll() is None and timed_out[0]:
+            terminate_process_tree(proc)
+        try:
+            rc = proc.wait(timeout=5.0)
+        except subprocess.TimeoutExpired:
+            terminate_process_tree(proc)
+            rc = proc.wait(timeout=2.0)
+        t_err.join(timeout=1.5)
+        if not t_err.is_alive():
+            try:
+                proc.stderr.close()
+            except Exception:
+                pass
+
+    if timed_out[0]:
+        raise TimeoutError(f"Stereo compatibility scan timed out after {timeout_s}s")
+    if rc != 0:
+        raise RuntimeError(f"Stereo compatibility decode failed (exit {rc}): {bytes(stderr_buf).decode('utf-8', errors='replace').strip()}")
+    if parse_err is not None:
+        raise parse_err
+    if n_frames == 0:
+        return {"frames_checked": 0, "stereo_correlation": None, "mono_sum_loss_db": None, "status": "inconclusive_empty"}
+
+    denom = math.sqrt(sum_ll * sum_rr)
+    corr = round(sum_lr / denom, 4) if denom > 1e-12 else None
+    stereo_energy = 0.5 * (sum_ll + sum_rr)
+    if stereo_energy > 1e-12 and sum_mono_sq > 1e-18:
+        mono_loss_db = round(10.0 * math.log10(stereo_energy / sum_mono_sq), 2)
+    else:
+        mono_loss_db = None
+    return {
+        "frames_checked": n_frames,
+        "stereo_correlation": corr,
+        "mono_sum_loss_db": mono_loss_db,
+        "diagnostic_note": "Positive correlation (> +0.5) and low mono sum loss (< 1.5 dB) indicate mono-safe stereo translation; advisory only.",
+    }
 
 
 def main() -> int:
@@ -439,11 +821,13 @@ def main() -> int:
     parser.add_argument("--expected-sample-rate", type=int, help="Expected audio sample rate Hz (e.g. 48000)")
     parser.add_argument("--expected-channels", type=int, help="Expected audio channel count")
     parser.add_argument("--allow-no-audio", action="store_true", help="Do not fail if video has no audio stream")
+    parser.add_argument("--allow-silent-audio", action="store_true", help="Do not fail loudness bounds when audio stream is completely silent (-inf LUFS)")
     parser.add_argument("--measure-loudness", action="store_true", help="Measure EBU R128 integrated LUFS & dBTP")
     parser.add_argument("--lufs-min", type=float, help="Fail if integrated LUFS is below this floor")
     parser.add_argument("--lufs-max", type=float, help="Fail if integrated LUFS exceeds this ceiling")
     parser.add_argument("--max-tp", type=float, help="Fail if true peak (dBTP) exceeds this ceiling")
     parser.add_argument("--no-clipping", action="store_true", help="Fail if PCM digital full-scale clipping (>= 32767) occurs")
+    parser.add_argument("--check-stereo", action="store_true", help="Measure stereo phase correlation and mono-sum loss (dB)")
     parser.add_argument("--check-black-frames", action="store_true", help="Scan for black frame runs >= --max-black-s")
     parser.add_argument("--max-black-s", type=float, default=0.75, help="Threshold duration for black-frame warnings")
     parser.add_argument("--check-flashes", action="store_true", help="Every-frame luminance scan for white flashes & abrupt spikes")
@@ -460,7 +844,14 @@ def main() -> int:
     parser.add_argument("--max-silence-s", type=float, default=4.0, help="Long silence threshold in seconds")
     parser.add_argument("--skip-decode", action="store_true", help="Skip full stream decode check")
     parser.add_argument("--no-sha256", action="store_true", help="Skip SHA-256 digest computation")
+    parser.add_argument("--timeout", type=float, default=1800.0, help="Per-subprocess execution deadline in seconds (default 1800; 0 requires --allow-no-timeout)")
+    parser.add_argument("--allow-no-timeout", action="store_true", help="Explicitly authorize disabling subprocess deadlines when --timeout 0 is set")
     args = parser.parse_args()
+
+    if not math.isfinite(args.timeout) or args.timeout < 0:
+        return fail("INVALID_ARGUMENT", f"--timeout must be finite and >= 0, got {args.timeout}")
+    if args.timeout == 0 and not args.allow_no_timeout:
+        return fail("INVALID_ARGUMENT", "Disabling subprocess timeouts (--timeout 0) requires explicit --allow-no-timeout.")
 
     if not args.video.exists() or not args.video.is_file():
         return fail("RENDER_NOT_FOUND", f"Missing render file: {args.video}")
@@ -487,12 +878,15 @@ def main() -> int:
     except FileNotFoundError as exc:
         return fail("MISSING_FFMPEG", str(exc))
 
-    probe_raw = subprocess.run(
-        [ffprobe, "-v", "error", "-show_entries",
-         "stream=index,codec_type,codec_name,pix_fmt,color_space,color_primaries,color_transfer,width,height,r_frame_rate,avg_frame_rate,nb_frames,duration,sample_rate,channels,bit_rate",
-         "-show_entries", "format=duration,size,bit_rate", "-of", "json", str(args.video)],
-        capture_output=True, text=True,
-    )
+    try:
+        probe_raw = run_cmd_with_timeout(
+            [ffprobe, "-v", "error", "-show_entries",
+             "stream=index,codec_type,codec_name,pix_fmt,color_space,color_primaries,color_transfer,color_range,width,height,r_frame_rate,avg_frame_rate,nb_frames,duration,sample_rate,channels,bit_rate",
+             "-show_entries", "format=duration,size,bit_rate", "-of", "json", str(args.video)],
+            timeout_s=args.timeout,
+        )
+    except TimeoutError as exc:
+        return fail("SUBPROCESS_TIMEOUT", str(exc))
     if probe_raw.returncode != 0:
         return fail("CORRUPT_OUTPUT", f"ffprobe failed: {probe_raw.stderr.strip()}")
 
@@ -510,7 +904,12 @@ def main() -> int:
         fps_actual = 30.0
     else:
         w, h = v_stream.get("width"), v_stream.get("height")
-        fps_actual = parse_fps(v_stream.get("r_frame_rate")) or parse_fps(v_stream.get("avg_frame_rate")) or 30.0
+        # F-008: Prefer avg_frame_rate when valid (accurate on VFR where r_frame_rate can be 1000/1), fallback to r_frame_rate
+        avg_fps_v = parse_fps(v_stream.get("avg_frame_rate"))
+        r_fps_v = parse_fps(v_stream.get("r_frame_rate"))
+        fps_actual = avg_fps_v or r_fps_v or 30.0
+        if avg_fps_v and r_fps_v and abs(avg_fps_v - r_fps_v) > max(0.05, 0.01 * max(avg_fps_v, r_fps_v)):
+            warnings.append(f"Variable frame rate suspected: avg_frame_rate={avg_fps_v:.3f} vs r_frame_rate={r_fps_v:.3f}.")
         if args.expected_width is not None and w != args.expected_width:
             failures.append(f"Width mismatch: got {w}, expected {args.expected_width}")
         if args.expected_height is not None and h != args.expected_height:
@@ -518,8 +917,15 @@ def main() -> int:
         if args.expected_fps is not None:
             if fps_actual is None or abs(fps_actual - args.expected_fps) > args.fps_tolerance:
                 failures.append(f"FPS mismatch: got {fps_actual:.3f}, expected {args.expected_fps} (+-{args.fps_tolerance})")
-        if args.expected_frames is not None and str(v_stream.get("nb_frames")) != str(args.expected_frames):
-            failures.append(f"Frame count mismatch: got {v_stream.get('nb_frames')}, expected {args.expected_frames}")
+        if args.expected_frames is not None:
+            nb_raw = v_stream.get("nb_frames")
+            if nb_raw is None or not str(nb_raw).isdigit():
+                # F-008: WebM/MKV containers often omit header nb_frames; fall back to ffprobe packet count
+                sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+                from video_skills.media_utils import count_video_packets_fallback
+                nb_raw = count_video_packets_fallback(ffprobe, args.video, timeout_s=args.timeout)
+            if str(nb_raw) != str(args.expected_frames):
+                failures.append(f"Frame count mismatch: got {nb_raw}, expected {args.expected_frames}")
         if args.expected_vcodec and v_stream.get("codec_name") != args.expected_vcodec:
             failures.append(f"Video codec mismatch: got {v_stream.get('codec_name')}, expected {args.expected_vcodec}")
         if args.expected_pix_fmt and v_stream.get("pix_fmt") != args.expected_pix_fmt:
@@ -527,9 +933,10 @@ def main() -> int:
         if args.expected_color_space:
             cs = v_stream.get("color_space")
             cp = v_stream.get("color_primaries")
-            if cs != args.expected_color_space and cp != args.expected_color_space:
+            ct = v_stream.get("color_transfer")
+            if cs != args.expected_color_space or cp != args.expected_color_space or ct != args.expected_color_space:
                 failures.append(
-                    f"Color space mismatch: got color_space={cs}, color_primaries={cp}, expected {args.expected_color_space}"
+                    f"Color space mismatch: got color_space={cs}, color_primaries={cp}, color_transfer={ct}, expected {args.expected_color_space}"
                 )
 
     dur_val = parse_float(fmt.get("duration"))
@@ -560,22 +967,47 @@ def main() -> int:
             failures.append(f"Audio channels mismatch: got {a_stream.get('channels')}, expected {args.expected_channels}")
 
     need_loudness = args.measure_loudness or any(x is not None for x in (args.lufs_min, args.lufs_max, args.max_tp))
+    has_loudness_bounds = any(x is not None for x in (args.lufs_min, args.lufs_max, args.max_tp))
     loudness = None
     if need_loudness and a_stream:
-        ln_res = subprocess.run(
-            [ffmpeg, "-i", str(args.video), "-vn", "-af", "loudnorm=I=-16:TP=-1.0:LRA=11:print_format=json", "-f", "null", "-"],
-            capture_output=True, text=True,
-        )
+        try:
+            ln_res = run_cmd_with_timeout(
+                [ffmpeg, "-i", str(args.video), "-vn", "-af", "loudnorm=I=-16:TP=-1.0:LRA=11:print_format=json", "-f", "null", "-"],
+                timeout_s=args.timeout,
+            )
+        except TimeoutError as exc:
+            return fail("SUBPROCESS_TIMEOUT", str(exc))
         m = re.findall(r"\{[\s\S]*?\}", ln_res.stderr)
         if not m:
             failures.append("Loudness measurement failed to return JSON telemetry.")
         else:
-            loudness = json.loads(m[-1])
+            raw_ln = json.loads(m[-1])
+            # Separate actual delivered file loudness (input_*) from FFmpeg loudnorm's hypothetical target preview (output_*)
+            # so downstream callers never misreport simulated output_i as the delivered MP4's real loudness.
+            sim_keys = ("output_i", "output_tp", "output_lra", "output_thresh", "target_offset")
+            sim_preview = {k: raw_ln[k] for k in sim_keys if k in raw_ln}
+            loudness = {k: v for k, v in raw_ln.items() if k not in sim_keys}
+            loudness["loudnorm_simulated_preview"] = sim_preview
+            loudness["measurement_note"] = (
+                "Actual delivered file loudness is input_i / measured_integrated_lufs and input_tp / measured_true_peak_dbtp. "
+                "Never report loudnorm_simulated_preview.output_i as the file's real loudness."
+            )
             try:
-                in_i = float(loudness["input_i"])
-                in_tp = float(loudness["input_tp"])
+                in_i = float(raw_ln["input_i"])
+                in_tp = float(raw_ln["input_tp"])
+                in_lra = float(raw_ln["input_lra"]) if "input_lra" in raw_ln else float("nan")
+                loudness["measured_integrated_lufs"] = round(in_i, 2) if math.isfinite(in_i) else None
+                loudness["measured_true_peak_dbtp"] = round(in_tp, 2) if math.isfinite(in_tp) else None
+                loudness["measured_lra_lu"] = round(in_lra, 2) if math.isfinite(in_lra) else None
                 if not (math.isfinite(in_i) and math.isfinite(in_tp)):
-                    warnings.append("Loudness metrics are non-finite (render audio track may be silent).")
+                    if has_loudness_bounds and not args.allow_silent_audio:
+                        failures.append(
+                            f"Render audio track is silent/non-finite (input_i={raw_ln.get('input_i')}, "
+                            f"input_tp={raw_ln.get('input_tp')}), failing explicit loudness constraints "
+                            f"(pass --allow-silent-audio to permit silent audio)."
+                        )
+                    else:
+                        warnings.append("Loudness metrics are non-finite (render audio track may be silent).")
                 else:
                     if args.lufs_min is not None and in_i < args.lufs_min:
                         failures.append(f"Integrated loudness {in_i} LUFS is below minimum {args.lufs_min} LUFS.")
@@ -583,14 +1015,50 @@ def main() -> int:
                         failures.append(f"Integrated loudness {in_i} LUFS exceeds maximum {args.lufs_max} LUFS.")
                     if args.max_tp is not None and in_tp > args.max_tp:
                         failures.append(f"True peak {in_tp} dBTP exceeds ceiling {args.max_tp} dBTP.")
+                    if args.lufs_min is None and in_i < -26.0:
+                        warnings.append(
+                            f"Delivered integrated loudness is very quiet ({in_i:.2f} LUFS < -26.0 LUFS); "
+                            f"verify intentionality or apply two-pass mastering before delivery."
+                        )
             except (KeyError, ValueError, TypeError) as exc:
                 failures.append(f"Malformed loudnorm fields: {exc}")
 
     clipped_samples = None
     if args.no_clipping and a_stream:
-        clipped_samples = count_pcm_clipped_samples(ffmpeg, args.video)
-        if clipped_samples > 0:
-            failures.append(f"Digital full-scale audio clipping detected: {clipped_samples} clipped samples.")
+        try:
+            clipped_samples = count_pcm_clipped_samples(ffmpeg, args.video, timeout_s=args.timeout)
+            if clipped_samples > 0:
+                failures.append(f"Digital full-scale audio clipping detected: {clipped_samples} clipped samples.")
+        except TimeoutError as exc:
+            return fail("SUBPROCESS_TIMEOUT", str(exc))
+        except Exception as exc:
+            failures.append(f"Audio clipping scan failed: {exc}")
+
+    stereo_audit = None
+    if args.check_stereo and a_stream:
+        try:
+            src_ch = int(a_stream.get("channels") or 0)
+            if src_ch == 1:
+                stereo_audit = {
+                    "source_channels": 1,
+                    "status": "mono_source",
+                    "stereo_correlation": None,
+                    "mono_sum_loss_db": 0.0,
+                    "diagnostic_note": "Audio stream is mono (1 channel); stereo phase correlation is not applicable and mono-sum loss is 0.0 dB.",
+                }
+            else:
+                stereo_audit = analyze_stereo_compatibility(ffmpeg, args.video, timeout_s=args.timeout)
+                stereo_audit["source_channels"] = src_ch or None
+                sc = stereo_audit.get("stereo_correlation")
+                ml = stereo_audit.get("mono_sum_loss_db")
+                if sc is not None and sc < 0.0:
+                    warnings.append(f"Negative stereo phase correlation ({sc:+.3f}); mono playback may suffer severe phase cancellation.")
+                if ml is not None and ml > 3.0:
+                    warnings.append(f"High mono-sum loudness loss ({ml:.2f} dB > 3.0 dB); check wide/phase-inverted layers on phone speakers.")
+        except TimeoutError as exc:
+            return fail("SUBPROCESS_TIMEOUT", str(exc))
+        except Exception as exc:
+            failures.append(f"Stereo compatibility scan failed: {exc}")
 
     black_runs = None
     flash_audit = None
@@ -612,7 +1080,10 @@ def main() -> int:
                 pacing_shift_thresh=args.pacing_shift_thresh,
                 static_hold_thresh=args.static_hold_thresh,
                 static_hold_s=args.static_hold_s,
+                timeout_s=args.timeout,
             )
+        except TimeoutError as exc:
+            return fail("SUBPROCESS_TIMEOUT", str(exc))
         except Exception as exc:
             failures.append(f"Visual luminance/pacing scan failed: {exc}")
         if black_runs:
@@ -635,16 +1106,22 @@ def main() -> int:
 
     silence_runs = None
     if args.check_silence and a_stream:
-        silence_runs = detect_long_silences(ffmpeg, args.video, args.max_silence_s)
+        try:
+            silence_runs = detect_long_silences(ffmpeg, args.video, args.max_silence_s, timeout_s=args.timeout)
+        except TimeoutError as exc:
+            return fail("SUBPROCESS_TIMEOUT", str(exc))
         if silence_runs:
             warnings.append(f"Detected {len(silence_runs)} audio silence interval(s) >= {args.max_silence_s}s.")
 
     decode_ok = None
     if not args.skip_decode:
-        dec = subprocess.run(
-            [ffmpeg, "-v", "error", "-i", str(args.video), "-c:v", "rawvideo", "-c:a", "pcm_s16le", "-f", "null", "-"],
-            capture_output=True, text=True,
-        )
+        try:
+            dec = run_cmd_with_timeout(
+                [ffmpeg, "-v", "error", "-i", str(args.video), "-c:v", "rawvideo", "-c:a", "pcm_s16le", "-f", "null", "-"],
+                timeout_s=args.timeout,
+            )
+        except TimeoutError as exc:
+            return fail("SUBPROCESS_TIMEOUT", str(exc))
         decode_ok = dec.returncode == 0
         if not decode_ok:
             failures.append(f"Full stream decode failed: {dec.stderr.strip()}")
@@ -662,6 +1139,7 @@ def main() -> int:
         "audio_stream": a_stream,
         "loudness": loudness,
         "clipped_samples": clipped_samples,
+        "stereo_audit": stereo_audit,
         "black_frame_runs": black_runs,
         "flash_audit": flash_audit,
         "pacing_audit": pacing_audit,

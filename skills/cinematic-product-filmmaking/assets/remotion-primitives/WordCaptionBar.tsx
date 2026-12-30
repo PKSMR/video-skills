@@ -41,6 +41,7 @@ export const WordCaptionBar: React.FC<Props> = ({
   theme: themeOverrides,
 }) => {
   const theme = { ...DEFAULT_STUDIO_THEME, ...themeOverrides };
+  const captionInk = theme.captionInk ?? "#F3F4F6";
   const frame = useCurrentFrame();
   const { width, height } = useVideoConfig();
   const safe = getSafeArea(width, height, true);
@@ -49,8 +50,11 @@ export const WordCaptionBar: React.FC<Props> = ({
     return null;
   }
 
-  const activeLine = lines.find((l) => frame >= l.startFrame && frame <= l.endFrame);
-  if (!activeLine) return null;
+  // Canonical half-open interval [startFrame, endFrame) prevents 1-frame boundary collisions on contiguous lines.
+  const activeLine = lines.find((l) =>
+    l.endFrame > l.startFrame ? frame >= l.startFrame && frame < l.endFrame : frame === l.startFrame,
+  );
+  if (!activeLine || activeLine.words.length === 0) return null;
 
   const computedFontSize = fontSize ?? responsivePx(safe.aspect === "portrait" ? 34 : 28, width, height, 18);
   const barMinHeight = minHeight ?? safe.captionBarHeight;
@@ -104,7 +108,7 @@ export const WordCaptionBar: React.FC<Props> = ({
       >
         {activeLine.words.map((w, idx) => {
           const spoken = frame >= w.startFrame;
-          const color = spoken ? (w.emphasis ? theme.accentPrimary : "#F3F4F6") : theme.captionUpcoming;
+          const color = spoken ? (w.emphasis ? theme.accentPrimary : captionInk) : theme.captionUpcoming;
           return (
             <span
               key={`${activeLine.startFrame}-${idx}`}

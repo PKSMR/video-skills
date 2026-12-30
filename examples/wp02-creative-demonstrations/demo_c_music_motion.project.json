@@ -1,0 +1,158 @@
+{
+  "schema_version": "2.0",
+  "project_id": "wp02_demo_c_music_motion",
+  "title": "Resonance Study 04 — Music-Led Abstract Motion Film (WP02 Demo C)",
+  "revision": 1,
+  "brief": {
+    "audience": "Sound designers, musicians, and visual-craft viewers on vertical social feeds",
+    "genre": "Music-Led Abstract Motion Design",
+    "workflow_driver": "music_led",
+    "voiceover_required": false,
+    "target_duration_s": 20,
+    "authoring_note": "WP02 implementation-agent demonstration (not an independent blind benchmark run)."
+  },
+  "delivery": {
+    "width": 1080,
+    "height": 1920,
+    "fps": {
+      "num": 30,
+      "den": 1
+    },
+    "audio_sample_rate": 48000,
+    "color_space": "bt709",
+    "max_duration": {
+      "num": 20,
+      "den": 1
+    }
+  },
+  "creative_direction": {
+    "narrative_structure": "music_led_visual_metaphor",
+    "visual_metaphor": "Acoustic nodal lattice snapping from phase scatter into standing-wave harmony",
+    "polarity": "obsidian_ivory_vermilion_accent_12pct_max",
+    "sound_architecture": "zero_vo_48khz_rhythmic_score_plus_24db_pre_drop_silence_brake",
+    "narration_first_gate": "explicitly_omitted"
+  },
+  "creative_memory": {
+    "approved_visual_direction": {
+      "aspect": "9:16",
+      "intentional_closing_stillness_s": 3.2
+    },
+    "user_preferences": [],
+    "rejected_concepts": [
+      {
+        "summary": "Narrated feature explainer with bullet cards",
+        "reason_rejected": "Brief explicitly mandates pure music-led zero-VO visual piece"
+      }
+    ],
+    "narrative_decisions": [
+      "Preserve 3.2s closing stillness; never add jitter to satisfy static-hold heuristics"
+    ],
+    "typography_and_color": {},
+    "feedback_history": [],
+    "open_creative_questions": [],
+    "revision_rationale": []
+  },
+  "assets": [],
+  "scenes": [
+    {
+      "scene_id": "s01_phase_scatter",
+      "title": "Unaligned Harmonic Partials (120 BPM)",
+      "duration": {
+        "num": 22,
+        "den": 3
+      },
+      "transition_out_overlap": {
+        "num": 1,
+        "den": 3
+      },
+      "transition_kind": "hard_beat_cut",
+      "asset_ids": [],
+      "audio_asset_ids": [],
+      "caption_asset_ids": [],
+      "font_asset_ids": [],
+      "code_paths": [],
+      "claim_ids": [],
+      "source_coordinates": null,
+      "output_coordinates": {
+        "width": 1080,
+        "height": 1920,
+        "rotation_deg": 0,
+        "fit_mode": "contain"
+      },
+      "scene_config": {}
+    },
+    {
+      "scene_id": "s02_brake_and_lock",
+      "title": "24 dB Silence Brake -> Standing-Wave Snap",
+      "duration": {
+        "num": 23,
+        "den": 3
+      },
+      "transition_out_overlap": {
+        "num": 1,
+        "den": 3
+      },
+      "transition_kind": "iris_shutter",
+      "asset_ids": [],
+      "audio_asset_ids": [],
+      "caption_asset_ids": [],
+      "font_asset_ids": [],
+      "code_paths": [],
+      "claim_ids": [],
+      "source_coordinates": null,
+      "output_coordinates": {
+        "width": 1080,
+        "height": 1920,
+        "rotation_deg": 0,
+        "fit_mode": "contain"
+      },
+      "scene_config": {}
+    },
+    {
+      "scene_id": "s03_still_resolve",
+      "title": "Symmetrical Standing-Wave Still Resolve",
+      "duration": {
+        "num": 17,
+        "den": 3
+      },
+      "transition_out_overlap": {
+        "num": 0,
+        "den": 1
+      },
+      "transition_kind": "cut",
+      "asset_ids": [],
+      "audio_asset_ids": [],
+      "caption_asset_ids": [],
+      "font_asset_ids": [],
+      "code_paths": [],
+      "claim_ids": [],
+      "source_coordinates": null,
+      "output_coordinates": {
+        "width": 1080,
+        "height": 1920,
+        "rotation_deg": 0,
+        "fit_mode": "contain"
+      },
+      "scene_config": {}
+    }
+  ],
+  "claims": [],
+  "render_artifacts": [],
+  "approvals": [],
+  "revision_history": [],
+  "permissions": {
+    "allow_network": false,
+    "allow_paid_services": false,
+    "allow_model_downloads": false,
+    "allow_no_timeout": false
+  },
+  "limits": {
+    "max_json_bytes": 5242880,
+    "max_json_depth": 32,
+    "max_stdout_bytes": 16777216,
+    "default_timeout_s": 300.0,
+    "render_timeout_s": 1800.0,
+    "max_concurrency": 2
+  },
+  "extensions": {}
+}

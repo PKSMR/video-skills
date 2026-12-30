@@ -1,0 +1,48 @@
+{
+  "benchmark": "VideoBench-Pilot",
+  "suite": "complete_production_comparison",
+  "version": "0.1.0",
+  "status": "SPEC_READY_LIVE_ARMS_NOT_EXECUTED",
+  "comparison_id": "comp_01_motion_telemetry_20s",
+  "title": "20-Second Original Technical Motion-Graphics Explainer (Zero Private Assets)",
+  "brief": {
+    "product": "Fictional open-source local battery-telemetry CLI (`voltlog`)",
+    "duration_s": 20,
+    "aspect": "16:9",
+    "resolution": "1920x1080",
+    "fps": 30,
+    "scenes_min": 3,
+    "assets": "100% original procedural SVG/Canvas + deterministic procedural SFX + synthetic narration or music-led kinetic supers (zero copyrighted or private media)",
+    "requirements": [
+      "Three distinct scenes: Problem -> Architecture/Mechanism -> Verified Outcome",
+      "Frame-accurate transitions and safe-area typography",
+      "Verified technical QA (decode, duration, loudness/silent policy, flash diagnostic)",
+      "Targeted single-scene revision preserving unaffected scenes"
+    ]
+  },
+  "conditions": {
+    "A_no_custom_skill": {
+      "description": "Agent without cinematic-product-filmmaking installed",
+      "execution_status": "NOT_EXECUTED",
+      "reason": "Awaiting authorized live multi-turn LLM runner and token budget (no paid API calls incurred without approval)."
+    },
+    "B_frozen_v1_3_0": {
+      "description": "Agent with frozen v1.3.0 baseline commit 6ce6a63",
+      "commit": "6ce6a63c7a16fd50baec5b97af2165a877fb9f34087a6bda070320c84b051b8e",
+      "execution_status": "NOT_EXECUTED",
+      "reason": "Awaiting authorized live multi-turn LLM runner and token budget."
+    },
+    "C_v2_candidate": {
+      "description": "Agent with v2.0 candidate (paired with WP01.5 vertical slice)",
+      "execution_status": "NOT_EXECUTED",
+      "reason": "Scheduled for WP01.5 vertical slice and live runner execution."
+    }
+  },
+  "blinded_rubric_1_to_5": [
+    "Narrative & audience clarity",
+    "Visual craft, hierarchy & legibility",
+    "Editorial rhythm & transition continuity",
+    "Audio / caption polish & accessibility",
+    "Technical verification & claim truthfulness"
+  ]
+}
