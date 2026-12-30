@@ -1,119 +1,90 @@
-# Creative Direction & Filmmaking Craft Guide
+# Concept Generation, Narrative Strategy & Art Direction
 
-Never open a Remotion project by grabbing generic dark-mode SaaS templates, purple-blue gradients, or centered bullet slides. Every film begins from a **thesis, medium, visual grammar, and audience objective** tailored to its product and venue.
+## Purpose
+Guide agents in inventing original, brief-grounded film concepts, selecting an appropriate narrative structure, and establishing a coherent visual identity—using contextual filmmaking judgment instead of rigid style prohibitions or generic templates.
 
----
+## Activation Conditions
+Load when creating a visual treatment, pitching creative directions, choosing a narrative arc, writing a script/outline, or establishing color, typography, and design tokens for a film.
 
-## 1. Visual Concept & Narrative Architecture
+## Required Inputs
+- Brief summary: objective, audience, venue/platform, duration ceiling, aspect ratio, available real assets, brand/accessibility constraints, and factual/licensing boundaries.
+- Optional reference findings (`references/reference-intelligence.md`) and project `creative_memory` (`references/workflow-routing.md`).
 
-### The Three-Part Concept Brief
-1. **Human / Domain Thesis (1–2 sentences):** What real-world constraint, delay, or blindness exists before this product, and what concrete shift changes that outcome? Frame technology through *leverage and consequence*, not adjectives.
-2. **Aesthetic Formula (Weighted Composition):** Pair 2–3 specific craft influences so the film has unmistakable authorship (e.g., `65% Swiss Technical Cartography + 20% Hardware Oscilloscope Trace + 15% Ink Print Grain`, or `70% Minimalist Architectural Monograph + 30% Live UI Macro`).
-3. **Anti-Slop Contract (What Must Never Appear):**
-   - Zero purple/cyan "AI glow" gradients, pulsing orbs, neural web clichés, or stock holographic brains.
-   - Zero frosted glassmorphism cards stacked arbitrarily over blurred backdrops.
-   - Zero uniform PowerPoint fade-in slide cadences (`opacity: 0 -> 1` every 3 seconds) or centered 3-card feature grids.
-   - Zero empty dark screens holding plain text behind rhetorical questions when visual storytelling can show the stakes directly.
-   - Zero fabricated UI screenshots masquerading as live recorded software behavior.
+## Decision Framework
 
-### Choosing a Narrative Structure
-| Structure | Best When | Emotional / Logical Arc | Works Without VO? |
+### 1. Concept Generation (When to Explore vs. Commit)
+- **Single Focused Concept:** Use when brand direction is locked, time is urgent (Express), or the brief already defines the creative metaphor.
+- **2–3 Divergent Concepts:** Use for flagship launches, open-ended briefs, or creative resets. Concepts must differ in **narrative perspective, visual metaphor, emotional tone, and pacing**—never merely swapping accent colors or fonts on the same layout.
+
+Every full concept specification contains **10 fields**:
+1. **Central Creative Thesis** (1–2 sentences framing leverage, truth, or tension—not marketing adjectives)
+2. **Audience Promise** (what the viewer understands, feels, or trusts by the final frame)
+3. **Narrative Perspective** (observer, builder, user, system-level, or abstract visual essay)
+4. **Visual Metaphor** (domain-authentic governing visual idea that cannot be transplanted onto any random product)
+5. **Emotional Tone** (e.g., restrained documentary gravity, crisp tactile precision, playful momentum)
+6. **Design Language** (surface polarity, grid system, typography pairing, photographic/UI/vector blend)
+7. **Motion Language** (physical character: spring detents, lyrical glides, hard rhythmic cuts, stepped collage)
+8. **Sound Language** (voice register or non-narrated music/foley/silence architecture)
+9. **Production Feasibility** (assets on hand, compute/CPU budget, licensing readiness)
+10. **Potential Weaknesses** (honest risks—e.g., dense UI legibility, music licensing dependency, duration tightness)
+
+### 2. Adaptive Narrative Strategy (11 Structures — Choose, Don't Force)
+| Structure | Best Fit | Core Progression | Narration Required? |
 |---|---|---|---|
-| **Problem -> Mechanism -> Proof -> Boundary** | Hackathons, developer tools, trust-critical software | Relatable physical/operational friction -> core mechanism -> verified live behavior -> honest scope/architecture & refusal boundaries | Yes (with strong supers & UI proof) |
-| **Artifact Hero -> Anatomy -> Field Use** | Consumer/hardware/design tools, flagship launches | Striking object/output first -> exploded system layers -> real human environment | Yes (ideal visual poetry) |
-| **Case Chronicle (Micro Documentary)** | Civic tech, infrastructure, healthcare, industrial | Grounded real-world constraint -> field measurement -> before/after operational change | Partial (lower-thirds/title cards needed) |
-| **Interactive Beat Hook (Social 9:16 / 1:1)** | Feeds, muted autoplay previews (`15–35s`) | Scroll-stopping visual delta in `0–1.5s` -> single sharp transformation -> crisp payoff | **Designed for muted first** |
+| **Problem & Solution** | Utility products, B2B tools, hackathons | Concrete operational friction → mechanism → verified outcome | Optional |
+| **Demonstration-Led** | Live software walkthroughs, developer tools | Immediate real workflow → focused proof moments → boundary/takeaway | Optional |
+| **Discovery & Explanation (ABT)** | Technical explainers, educational, science | **And** (shared baseline) → **But** (contradiction/constraint) → **Therefore** (evidence/insight) | Usually yes (or clear supers) |
+| **Character-Led** | Human impact, customer stories, civic tech | Real person/context → obstacle → lived change | Voice / interview |
+| **Transformation** | Before/after workflows, design/hardware tools | Raw input state → decisive process → tangible artifact | No (highly visual) |
+| **Evidence-Led Scientific** | Research, climate, medical, algorithmic systems | Physical constraint → transparent methodology & honest baselines → verified result + limits | Usually yes |
+| **Documentary Observation** | Field stories, craftsmanship, authentic operations | Grounded real-world audio/footage → observed tension → unhurried resolution | Minimal / observational |
+| **Emotional Commercial** | Flagship launches, brand positioning | Visceral opening hook → human resonance → signature artifact reveal | Optional |
+| **Visual Metaphor** | Conceptual systems, abstract software ideas | Governing physical/mechanical analogy translating invisible logic into sight | Optional |
+| **Music-Led Structure** | Motion reels, teasers, brand anthems, art pieces | Musical movements (pulse → tension → silence drop → release → resolve) driving cuts | **No (do not force VO)** |
+| **Nonlinear / Experimental** | Festivals, art films, provocative teasers | Associative montage, parallel timelines, or structural inversions | Optional |
 
----
+### 3. Contextual Art Direction (Zero Universal Style Bans)
+Select visual identity from the **product's real medium, audience, and emotional truth**:
+- **Do NOT blindly enforce or universally ban aesthetics:** Minimalism, dark interfaces, light editorial palettes, gradients, glass/translucency, serif editorial type, or tactile collage can *each* be right when motivated by the subject—and wrong when pasted unthinkingly as generic "AI video" defaults (such as unmotivated neon purple/cyan glows or uniform PowerPoint fade slides).
+- **Respect Authentic Product Polarity:** A daylight/light-mode application should look natural in light or alternating dark→light acts rather than forced into dark-mode styling.
+- **Maintain Coherence Across the Film:** Define explicit `FilmTheme` tokens (`assets/remotion-primitives/designTokens.ts`) covering canvas polarity, primary/secondary ink, signal accent (`<= 12–15%` focal area when high-chroma), display/body/mono typefaces, and surface treatment.
+- **Dual-Channel Split (Mayer Coherence & Redundancy):** For narrated explainers and launches, let spoken voice carry stakes and causality while visuals and concise supers carry concrete numbers and live UI proof—avoid narrating dense slide text verbatim (exception: instructional walkthroughs intentionally naming clicked UI controls).
 
-## 2. Dual-Channel Split & Genre-Appropriate Visual Density
+### 4. Competitive Technical Hackathon & Engineering Film Standards
+When judging emphasizes engineering depth rather than cinema alone:
+- **Authentic Functionality First:** Never fabricate UI behavior, scientific metrics, user testimonials, or unimplemented architecture. Build and obey a **Claim-Evidence & Forbidden-Claims Registry** (`references/product-verification.md`).
+- **Weave Architecture Into Live Product Flows:** For cloud/systems hackathons, distributing roughly `15–25%` of cumulative screen time across real UI interactions (showing actual request/compute/storage/audit execution and sanitized live deployment proof such as `HTTP 200`, redacted logs, or IaC excerpts) is a strong contextual starting range—adjust upward for infrastructure tracks or downward for pure UX tracks.
+- **Show Honest Boundaries & Baselines:** Demonstrating refusal/infeasibility guardrails and fair baselines builds far more credibility than perfection claims.
 
-### 2.1 Dual-Channel Split Principle (Voice = Stakes & Causality; Screen = Proof)
-Analysis of flagship product launch films and documentaries highlights a recurring separation of channels (useful across most narrated explainers, though instructional tutorials may deliberately read specific UI labels aloud):
-- **Spoken narration** carries human stakes, physical constraints, causal questions, and emotional resolution — avoid narrating dense slide text or tables verbatim.
-- **Visuals, macro UI, and concise editorial supers** carry concrete verified numbers, exact workflows, system topology, and live outputs.
-- **Single-Metric Focus:** Show one clear metric or honest diagnostic per focal beat inside generous composition hierarchy rather than cramming four simultaneous charts and telemetry ticker bars into one frame.
+## Concrete Techniques
+- **Weighted Aesthetic Formula:** State a 2–3 part craft blend (e.g., `65% Swiss Watchmaker Optical Reticle + 25% Technical Blueprint + 10% Oscilloscope Telemetry`) so visual choices stay disciplined across every scene.
+- **Theme Parameterization in Remotion (`designTokens.ts`):**
+  ```tsx
+  import { ViewportFrame, LIGHT_EDITORIAL_PRESET } from "./primitives";
+  const THEME = { ...LIGHT_EDITORIAL_PRESET, accentPrimary: "#0F766E", accentSecondary: "#0284C7" };
+  <ViewportFrame videoSrc="recordings/flow.mp4" label="LIVE FLOW" chrome="minimal" width={1080} height={640} sourceWidth={1920} sourceHeight={1080} theme={THEME} />
+  ```
+- **Active Visual Events Over Slide Decks:** Turn rhetorical questions, equations, and architectures into live comparisons, shifting constraints, or moving signal flows rather than static bulleted cards.
 
-### 2.2 Anti-Slideshow Visual Density & Pacing Heuristics
-A render that passes every codec, loudness, and black-frame check can still feel slow or visually sparse if its pacing does not match its genre.
-- **Watch for Unintended Static Holds:** Extended low-motion stretches (`>= 2–3 s` where nothing meaningful changes) and repeated static backgrounds drain momentum in fast-paced launch/hackathon films. Use `scripts/verify_render.py --check-pacing` as a **diagnostic aid** (not a creative score) to spot unintended static-hold bloat—remembering that calm documentaries, architectural monographs, and complex UI walkthroughs legitimately hold much longer.
-- **Exploratory Development Cadence (Energetic Cuts):** During energetic narrative, product, and hackathon sequences, a meaningful visual development roughly every `1.5–3.0 s` (a new spatial angle, UI interaction, zoomed proof, diagram state shift, or data comparison — never fake jitter or decorative pulsing) is a useful starting heuristic. Adjust freely for calmer genres.
-- **Earn Longer Holds Deliberately:** Hold longer (`3.0–6.0+ s`) whenever the viewer needs time to verify complex live UI state, inspect comparative evidence, or absorb an emotional landing beat.
-- **Active Visual Events Over Text-Only Slides:**
-  - *Opening Hooks (`0–1.5 s`):* Drop into physical stakes, a tactile gesture, or a visual paradox — avoid slow "Welcome to [Product]" slides or extended unmotivated filler.
-  - *Rhetorical Questions:* Turn each question into its own concrete visual event (split stakes, constrained meter, route cut, or live before/after contrast) rather than listing 3–4 questions on an empty dark screen.
-  - *Math, Algorithms & Architecture:* Visualize active flows, changing constraint boundaries, failure-vs-hold comparisons, and moving request packets — never static multi-row tables or inert boxes.
-  - *Closing Payoff:* Keep brand lockups concise (often `4–8 s` depending on music tail), resolving the opening visual/narrative tension cleanly without dragging out an overlong logo hold.
+## Counterexamples
+- *Bad:* Pitching three "divergent" concepts that are identical 3-card slide decks in blue, green, and purple.
+- *Bad:* Forcing a "Problem → Solution" SaaS narration template onto a 20-second music-led motion design piece.
+- *Bad:* Banning subtle gradients or translucent HUD captions even when the brand's actual glassmorphic OS interface requires visual continuity with its real UI.
 
----
+## Failure Modes
+- Generic AI visuals detached from the real product's visual language or data.
+- "And, And, And" (AAA) exposition lists lacking conflict or consequence.
+- Overcrowding frames with multiple competing charts, badges, and paragraphs.
+- Confusing cinema polish with engineering proof in technical hackathons.
 
-## 3. Competitive Technical Hackathon Filmmaking Playbook
+## Verification Approach
+Check every concept against the 10-field checklist, verify narrative structure matches audience/brief without unnecessary narration, confirm all claims trace to evidence (`references/product-verification.md`), and inspect early draft frames for visual coherence.
 
-When directing a video for a **technical hackathon, cloud engineering challenge, or developer-tool judging panel**, remember: **you are competing on engineering substance as well as presentation, not in a pure cinema festival.**
+## Relevant Examples
+- **Software launch (demo-led):** Crisp light-canvas micro-crops + live latency proof + restrained typographic hierarchy.
+- **Scientific explainer (ABT):** Physical constraint → transparent methodology & honest comparative multiples → verified limits.
+- **Music-led motion *(repo-level example `examples/vertical-slice-vernier/`)*:** Swiss optical reticle visual metaphor, dark→light→dark polarity rhythm, zero voiceover.
 
-1. **Balance Cinema With Concrete Proof:** Use high-craft opening stakes, typography, and music to earn immediate attention, then shift decisively into genuine product functionality and technical differentiation.
-2. **Weave Architecture Directly Into Product Flows (Contextual Starting Range: `~15–25%` for Cloud/Systems Hackathons):**
-   - Adjust depth to judging criteria (a cloud/infrastructure hackathon benefits from `~15–25%+` cumulative architecture proof; a consumer UX hackathon may prioritize live interaction flows instead). Do not quarantine architecture to one static closing box diagram when engineering depth is scored.
-   - Connect real UI interactions directly to backend execution (e.g., user triggers an action in the live UI -> trace the request payload across API gateway, compute runtime, storage/cache, independent audit/verification, and returned response -> cut back to the updated UI state).
-   - Explain **why** each implemented cloud/system component exists (security, caching/fallback resilience, determinism, latency, least-privilege IAM, observability) rather than flashing decorative service logos. Never list unimplemented or deferred services.
-3. **Show Sanitized Live Deployment & Verification Evidence:**
-   - Ground credibility in authentic artifacts: live deployed URLs (`HTTP 200`), real sanitized API response snippets, structured log traces, real IaC excerpts, and verified automated test/audit counts — strictly redacting account IDs, internal host hashes, tokens, and secrets.
-4. **Prove Trustworthiness Through Boundaries & Honest Baselines:**
-   - Demonstrating how the system **refuses invalid inputs or proves an impossible constraint** builds far more judge trust than claiming perfection.
-   - When showing comparative benchmarks against baselines, use identical assumptions, display exact units, and never hide ties or trade-offs.
-
----
-
-## 4. Film Editing, Composition & Shot Continuity
-
-- **Motivated Cuts Only:** Every transition (`cut`, `wipe`, `slide`, `match-cut`, `split-seam`) must advance spatial logic, cause-and-effect, or energy contrast. Cut on *action or completion* (cursor click -> backend dispatch -> immediate next state; spoken clause landing -> kinetic headline snap).
-- **Foreground / Midground / Background Separation:**
-  - *Background:* Architectural hairline grid, calm paper/obsidian field, subtle topographic/texture plate, or gentle vignette.
-  - *Midground:* Framed product viewport (`ViewportFrame`), active 3D/SVG diagram canvas, or hero device/artifact.
-  - *Foreground:* Crisp focal kinetic type, restrained corner-bracket highlights, inset zoom loupes, and protected caption zone.
-- **Polarity & Visual Contrast:** Alternate light and dark stages across consecutive acts (`dark atmospheric stakes -> crisp light-canvas product clarity -> deep engineering view -> grounded resolution`) grounded in the product's actual light or dark UI identity rather than forcing dark-mode styling onto a light-mode app.
-- **Camera Language & Scale Restraint:** Favor intentional subtle camera pushes (`1.00 -> 1.08–1.14`) anchored on active controls rather than restless zooming. Two clean keyframes beat five disorienting shakes.
-- **Safe-Area Framing Across Aspect Ratios:** Always compute layout coordinates from `getSafeArea(width, height)` (`designTokens.ts`):
-  - **Landscape (`16:9`):** Wide asymmetric `7:5` or `6:4` splits (viewport left/right, narrative headline opposite).
-  - **Portrait (`9:16`):** Vertical top/bottom staging — headline strip top `18%`, `ViewportFrame` center band `52%`, caption + safe padding bottom `22%`.
-  - **Square (`1:1`):** Compact hero band top + crisp single-column or `ViewportFrame` focal card.
-
----
-
-## 5. Visual Styles & Adaptable Design Systems
-
-Treat *style presets* as interchangeable `FilmTheme` configurations (`assets/remotion-primitives/designTokens.ts`), never as a default house style.
-
-| Film Archetype | Canvas / Accent Polarity | Typography System | Texture & Motion Physics |
-|---|---|---|---|
-| **Technical Cartography / Telemetry** | Deep slate `#0B111A` or drafting off-white `#F8FAFC` + signal cyan/amber (`12%` max area) | Geometric display + tabular `monoFont` telemetry readouts | Crisp `1px` crosshair hairlines, path-drawn signal vectors, tight damped springs |
-| **Light Editorial / Precision Software** *(optional `LIGHT_EDITORIAL_PRESET`)* | Warm alabaster `#F8F8F6` + deep slate-ink `#14191F` + restrained teal/emerald signal | High-clarity grotesque display (`tabular-nums`) + clean humanist body + crisp mono | Soft elevation or `1px` hairlines, generous whitespace, dark/light act alternation matching real light-mode apps |
-| **Minimalist Architectural Film** | True stone `#F5F4F0` + deep carbon `#121212` + color drawn strictly from live product media | High-contrast editorial serif or Neo-Grotesque display + light tracking body | Zero drop shadows, generous negative space (`>= 35%`), long ease-out slides (`EDITORIAL_EASE`) |
-| **Field / Documentary Explainer** | Warm neutral slate + earth ink `#1C1917` + single alert accent (`#DC2626` or `#D97706`) | Bold condensed title cards + high-legibility humanist sans (`>= 24px` at 1080p) | Photographic stills / live field footage frames, factual lower-thirds, measured cuts |
-| **Mixed-Media / Tactile Sketch Collage** | Layered craft paper (`#F2ECE1`) + dark graphite (`#18181B`) | Display sans + handwritten/mono annotation tags | Stepped stop-motion (`steppedFrame(..., 1/15)`), hard `0px`-blur offset borders, light paper grain |
-| **Optional Tested Preset: *The Human Interface*** | `#151515` charcoal + `#E8E2D3` warm paper + `#FF6328` burnt orange (`WARM_EDITORIAL_PRESET`) | Condensed bold uppercase display + grotesque sans + clean monospace | `1px` structural grids + `4–6%` grain (`10 fps` jitter) + hard offset shadows |
-
-### Example: Switching Visual Identity via `FilmTheme`
-```tsx
-import { ViewportFrame, WordCaptionBar, LIGHT_EDITORIAL_PRESET } from "./primitives";
-
-const PRODUCT_THEME = {
-  ...LIGHT_EDITORIAL_PRESET,
-  accentPrimary: "#0F766E",
-  accentSecondary: "#0284C7",
-};
-
-<ViewportFrame videoSrc="recordings/workflow.mp4" label="LIVE WORKFLOW" chrome="minimal" width={1080} height={640} sourceWidth={1920} sourceHeight={1080} theme={PRODUCT_THEME} />
-```
-
----
-
-## 6. Rough Animatics, Divergent Pitches & Creative Overhaul Protocol
-
-- **Rough Animatic Before Full Polish (Standard & Premium Modes):** Assemble simple title cards + trimmed recordings + approved standalone voiceover + auditioned music cues in Remotion (`0.5×` render). Fix story dead weight and pacing at the *animatic stage* when edits cost minutes instead of hours.
-- **Audio-Visual Rhythm:** Align visual punches `1–3 frames` ahead of peak SFX/musical transients, place deliberate quiet breaths (`0.4–1.0 s`) *only* right before major reveals or proof drops (avoiding unintentional dead air), and pair muted-first variants with crisp subtitles.
-- **Divergent Pitches (Premium Mode):** Present `2–3` genuinely distinct aesthetic/narrative concepts (different polarity, pacing, and visual metaphor — not palette swaps of the same layout), explicitly stating how `0–3 s` hooks the viewer and how real product truth anchors Act 2.
-- **Creative Overhaul Protocol (When a Technically Clean Cut Rates Low on Energy or Visual Richness):**
-  - **Never** speed up an exported MP4 to "fix pacing."
-  - Audit the actual rendered video with `verify_render.py --check-pacing` + contact sheet to quantify static holds, repeated compositions, empty canvases, and weak music energy.
-  - Reconstruct the timeline around tighter narration pacing (script tightening or bounded formant-preserving compression), `2–3×` richer meaningful visual developments, and a multi-movement studio score — always preserving the earlier passing cut in a separate fallback directory.
+## Source References
+- Primary references: Richard E. Mayer (*Cognitive Theory of Multimedia Learning*), Bruce Block (*The Visual Story*), Randy Olson (*Houston, We Have a Narrative* — ABT structure), Josef Müller-Brockmann (*Grid Systems*), and Robert Bringhurst (*The Elements of Typographic Style*).
+- `references/lessons-learned.md`: Lessons 3, 13, 17, 18, H-01, H-02, H-07.

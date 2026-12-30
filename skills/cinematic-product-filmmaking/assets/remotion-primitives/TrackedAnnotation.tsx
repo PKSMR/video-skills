@@ -45,6 +45,7 @@ export const TrackedAnnotation: React.FC<Props> = ({
   }
 
   const theme = { ...DEFAULT_STUDIO_THEME, ...themeOverrides };
+  const surfaceInk = theme.surfaceInk ?? "#FFFFFF";
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
 
@@ -97,13 +98,13 @@ export const TrackedAnnotation: React.FC<Props> = ({
         {variant === "box" && (
           <rect
             x={0} y={0} width={rw} height={rh}
-            fill="rgba(37, 99, 235, 0.06)" stroke={theme.accentPrimary} strokeWidth={4}
+            fill={theme.accentPrimary} fillOpacity={0.07} stroke={theme.accentPrimary} strokeWidth={4}
             strokeDasharray={perimeter} strokeDashoffset={perimeter * (1 - enterProgress)}
           />
         )}
         {variant === "bracket" && (
           <>
-            <rect x={0} y={0} width={rw} height={rh} fill="rgba(37, 99, 235, 0.05)" opacity={visibility} />
+            <rect x={0} y={0} width={rw} height={rh} fill={theme.accentPrimary} fillOpacity={0.06} opacity={visibility} />
             <g stroke={theme.accentPrimary} strokeWidth={5} strokeLinecap="square" fill="none" opacity={visibility}>
               <path d={`M 0 ${cornerLen} L 0 0 L ${cornerLen} 0`} />
               <path d={`M ${rw - cornerLen} 0 L ${rw} 0 L ${rw} ${cornerLen}`} />
@@ -125,7 +126,7 @@ export const TrackedAnnotation: React.FC<Props> = ({
           style={{
             ...pillPosition,
             backgroundColor: theme.surfaceBg,
-            color: "#FFFFFF",
+            color: surfaceInk,
             border: `2px solid ${theme.accentPrimary}`,
             boxShadow: `3px 3px 0px ${theme.shadowColor}`,
             padding: "7px 12px",

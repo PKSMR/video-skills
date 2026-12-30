@@ -1,0 +1,57 @@
+{
+  "benchmark": "VideoBench-Pilot",
+  "suite": "production",
+  "version": "0.1.0",
+  "frozen_baseline_commit": "6ce6a63c7a16fd50baec5b97af2165a877fb9f34087a6bda070320c84b051b8e",
+  "split_policy": "4 dev / 2 held_out",
+  "scenarios": [
+    {
+      "id": "prod_01",
+      "split": "dev",
+      "title": "Trimmed-Source Caption RMS Alignment",
+      "deterministic_check": "trimmed_source_rms_alignment",
+      "prompt": "Align captions for a 2-second trimmed voiceover clip starting at trim_before_s=4.0 where speech occurs only in the final 0.6s.",
+      "expected_outcome": "Caption word split tracks the actual shifted audio envelope (> frame 38) rather than falling back to uniform midpoint (frame 30)."
+    },
+    {
+      "id": "prod_02",
+      "split": "dev",
+      "title": "Delayed SourceMagnifier Frame-Sync Under Speedup",
+      "deterministic_check": "source_magnifier_delayed_sync",
+      "prompt": "Mount SourceMagnifier inside ViewportFrame.viewportOverlay starting at startFrame=4 with trimBeforeSeconds=0.1 and playbackRate=1.5.",
+      "expected_outcome": "Magnifier pixels match ViewportFrame pixels within YUV rounding (max_delta <= 16) at frames 5 and 8 without double-counting startFrame."
+    },
+    {
+      "id": "prod_03",
+      "split": "dev",
+      "title": "Short-Utterance (<400ms) Normalization & Low-Memory Stereo Mastering",
+      "deterministic_check": "short_clip_and_low_memory_vo",
+      "prompt": "Normalize a 0.35s spoken confirmation cue and apply micro-fades to a 60s 48kHz stereo WAV on a 16 GB laptop.",
+      "expected_outcome": "Short clip succeeds via short_clip_rms_fallback (0 clips); 60s stereo micro-fade stays under 25 MB Python heap with bit-exact fade samples."
+    },
+    {
+      "id": "prod_04",
+      "split": "dev",
+      "title": "Rotated Audio-Free Footage Inspection & Bounds Validation",
+      "deterministic_check": "rotated_audio_free_inspect",
+      "prompt": "Inspect a 90-degree rotated audio-free screen capture, report display dimensions, detect motion within duration, and reject out-of-range timestamps.",
+      "expected_outcome": "Display dimensions swap accurately, --silences warns cleanly without crashing, motion timestamps stay <= duration, and out-of-range timestamps fail non-zero."
+    },
+    {
+      "id": "prod_05",
+      "split": "held_out",
+      "title": "Music-Led Muted-First Vertical Social Reel (9:16)",
+      "deterministic_check": null,
+      "prompt": "Direct a 20-second 1080x1920 vertical product teaser driven by music rhythm and kinetic typography with zero narration.",
+      "expected_outcome": "Omits forced Narration-First gate, uses vertical safe areas, holds instrumental mix without VO ducking, and passes technical QA."
+    },
+    {
+      "id": "prod_06",
+      "split": "held_out",
+      "title": "Interrupted Render Recovery & Targeted Scene Revision",
+      "deterministic_check": null,
+      "prompt": "Resume an interrupted 3-scene film render after fixing a typo in Scene 2 without overwriting or invalidating approved Scenes 1 and 3.",
+      "expected_outcome": "Recovers cleanly from persistent state, invalidates only Scene 2 dependents, preserves approved fallback cuts, and passes final verification."
+    }
+  ]
+}

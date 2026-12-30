@@ -1,0 +1,318 @@
+{
+  "schema_version": "2.0",
+  "project_id": "vernier_wp015_vertical_slice",
+  "title": "VERNIER — Exact Rational Time & Selective Revision Film",
+  "revision": 1,
+  "brief": {
+    "audience": "Technical filmmakers, motion designers, and creative engineers",
+    "genre": "Precision Motion Design / Technical Product Launch",
+    "thesis": "Treat film timing as an optical watchmaker instrument: exact rational arithmetic, half-open intervals, and fingerprint-locked selective revision.",
+    "target_duration_s": 24,
+    "audio_strategy": "Music-and-foley led (non-narration) proving v2 does not force VO-first workflows."
+  },
+  "delivery": {
+    "width": 1920,
+    "height": 1080,
+    "fps": {
+      "num": 30,
+      "den": 1
+    },
+    "audio_sample_rate": 48000,
+    "color_space": "bt709",
+    "max_duration": {
+      "num": 30,
+      "den": 1
+    }
+  },
+  "creative_direction": {
+    "visual_system": "Swiss Watchmaker Optical Reticle",
+    "polarity_rhythm": [
+      "dark_obsidian",
+      "light_ivory",
+      "dark_slate",
+      "dark_obsidian"
+    ],
+    "typography": {
+      "display": "Bold geometric sans",
+      "telemetry": "Tabular monospace"
+    },
+    "motion_language": "Detent spring locks + motivated optical-shutter clipPath transitions"
+  },
+  "assets": [
+    {
+      "asset_id": "audio_score_master",
+      "path": "out/vertical-slice-vernier/audio/vernier_score_master.wav",
+      "sha256": "0c0c6a2f64d291e8deba9d3b8a703974f447b29daa64871ad19251b66cc49a59",
+      "kind": "audio",
+      "trust_level": "user_local",
+      "timing_mode": "cfr",
+      "source_coordinates": null,
+      "provenance": {
+        "source_kind": "procedural",
+        "asset_license": "MIT",
+        "data_status": "not_applicable",
+        "attribution_required": false,
+        "attribution_text": "",
+        "software_license": "MIT",
+        "model_weight_license": "",
+        "output_rights_note": "100% original procedural PCM synthesis generated locally by synth_vernier_audio.py.",
+        "c2pa_conformance": false
+      },
+      "untrusted_metadata": {
+        "sample_rate": 48000,
+        "channels": 2,
+        "exact_samples": 1152000
+      }
+    },
+    {
+      "asset_id": "code_tokens",
+      "path": "examples/vertical-slice-vernier/src/tokens.ts",
+      "sha256": "be2df505147c657ee5f43d944b039761bde431d3202edacba1f62e8693893a95",
+      "kind": "code",
+      "trust_level": "vetted_internal",
+      "timing_mode": "not_applicable",
+      "source_coordinates": null,
+      "provenance": {
+        "source_kind": "original",
+        "asset_license": "MIT",
+        "data_status": "not_applicable",
+        "attribution_required": false,
+        "attribution_text": "",
+        "software_license": "MIT",
+        "model_weight_license": "",
+        "output_rights_note": "",
+        "c2pa_conformance": false
+      },
+      "untrusted_metadata": {}
+    }
+  ],
+  "scenes": [
+    {
+      "scene_id": "scene_01_drift",
+      "title": "Act I — Float Drifts. Frames Slip.",
+      "duration": {
+        "num": 13,
+        "den": 2
+      },
+      "transition_out_overlap": {
+        "num": 1,
+        "den": 2
+      },
+      "transition_kind": "optical_shutter_wipe_horizontal",
+      "asset_ids": [
+        "code_tokens"
+      ],
+      "audio_asset_ids": [
+        "audio_score_master"
+      ],
+      "caption_asset_ids": [],
+      "font_asset_ids": [],
+      "code_paths": [
+        "examples/vertical-slice-vernier/src/tokens.ts",
+        "examples/vertical-slice-vernier/src/VernierFilm.tsx",
+        "examples/vertical-slice-vernier/src/Scene01Drift.tsx"
+      ],
+      "claim_ids": [],
+      "source_coordinates": {
+        "width": 1920,
+        "height": 1080,
+        "rotation_deg": 0,
+        "fit_mode": "contain"
+      },
+      "output_coordinates": {
+        "width": 1920,
+        "height": 1080,
+        "rotation_deg": 0,
+        "fit_mode": "contain"
+      },
+      "scene_config": {
+        "act": 1,
+        "palette": "obsidian_vermilion",
+        "drift_demo_ms": 36.04
+      }
+    },
+    {
+      "scene_id": "scene_02_rational",
+      "title": "Act II — Exact Rational Time.",
+      "duration": {
+        "num": 17,
+        "den": 2
+      },
+      "transition_out_overlap": {
+        "num": 1,
+        "den": 2
+      },
+      "transition_kind": "precision_curtain_vertical",
+      "asset_ids": [
+        "code_tokens"
+      ],
+      "audio_asset_ids": [
+        "audio_score_master"
+      ],
+      "caption_asset_ids": [],
+      "font_asset_ids": [],
+      "code_paths": [
+        "examples/vertical-slice-vernier/src/tokens.ts",
+        "examples/vertical-slice-vernier/src/VernierFilm.tsx",
+        "examples/vertical-slice-vernier/src/Scene02Rational.tsx"
+      ],
+      "claim_ids": [
+        "claim_ntsc_zero_drift"
+      ],
+      "source_coordinates": {
+        "width": 1920,
+        "height": 1080,
+        "rotation_deg": 0,
+        "fit_mode": "contain"
+      },
+      "output_coordinates": {
+        "width": 1920,
+        "height": 1080,
+        "rotation_deg": 0,
+        "fit_mode": "contain"
+      },
+      "scene_config": {
+        "act": 2,
+        "palette": "ivory_brass",
+        "variant": "draft_v1"
+      }
+    },
+    {
+      "scene_id": "scene_03_selective",
+      "title": "Act III — Change One Scene. Preserve The Rest.",
+      "duration": {
+        "num": 6,
+        "den": 1
+      },
+      "transition_out_overlap": {
+        "num": 1,
+        "den": 2
+      },
+      "transition_kind": "optical_iris_symmetrical",
+      "asset_ids": [
+        "code_tokens"
+      ],
+      "audio_asset_ids": [
+        "audio_score_master"
+      ],
+      "caption_asset_ids": [],
+      "font_asset_ids": [],
+      "code_paths": [
+        "examples/vertical-slice-vernier/src/tokens.ts",
+        "examples/vertical-slice-vernier/src/VernierFilm.tsx",
+        "examples/vertical-slice-vernier/src/Scene03Selective.tsx"
+      ],
+      "claim_ids": [
+        "claim_selective_preservation"
+      ],
+      "source_coordinates": {
+        "width": 1920,
+        "height": 1080,
+        "rotation_deg": 0,
+        "fit_mode": "contain"
+      },
+      "output_coordinates": {
+        "width": 1920,
+        "height": 1080,
+        "rotation_deg": 0,
+        "fit_mode": "contain"
+      },
+      "scene_config": {
+        "act": 3,
+        "palette": "slate_emerald"
+      }
+    },
+    {
+      "scene_id": "scene_04_lock",
+      "title": "Act IV — VERNIER Closing Lock.",
+      "duration": {
+        "num": 9,
+        "den": 2
+      },
+      "transition_out_overlap": {
+        "num": 0,
+        "den": 1
+      },
+      "transition_kind": "cut",
+      "asset_ids": [
+        "code_tokens"
+      ],
+      "audio_asset_ids": [
+        "audio_score_master"
+      ],
+      "caption_asset_ids": [],
+      "font_asset_ids": [],
+      "code_paths": [
+        "examples/vertical-slice-vernier/src/tokens.ts",
+        "examples/vertical-slice-vernier/src/VernierFilm.tsx",
+        "examples/vertical-slice-vernier/src/Scene04Lock.tsx"
+      ],
+      "claim_ids": [],
+      "source_coordinates": {
+        "width": 1920,
+        "height": 1080,
+        "rotation_deg": 0,
+        "fit_mode": "contain"
+      },
+      "output_coordinates": {
+        "width": 1920,
+        "height": 1080,
+        "rotation_deg": 0,
+        "fit_mode": "contain"
+      },
+      "scene_config": {
+        "act": 4,
+        "palette": "obsidian_brass"
+      }
+    }
+  ],
+  "claims": [
+    {
+      "claim_id": "claim_ntsc_zero_drift",
+      "statement": "30000/1001 exact rational timing over 10 hours (1,080,000 frames) equals 1,729,728,000 exact 48 kHz audio samples with zero cumulative rounding drift.",
+      "status": "approved",
+      "evidence_refs": [
+        "skills/cinematic-product-filmmaking/video_skills/timing.py",
+        "tests/test_v2_wp01.py"
+      ],
+      "required_qualifier": ""
+    },
+    {
+      "claim_id": "claim_selective_preservation",
+      "statement": "Modifying scene_02_rational invalidates only scene_02_rational approvals and its transition-bounded render segment while preserving unaffected segments via SHA-256 verified cache hits.",
+      "status": "approved",
+      "evidence_refs": [
+        "skills/cinematic-product-filmmaking/video_skills/state.py",
+        "skills/cinematic-product-filmmaking/video_skills/cache.py"
+      ],
+      "required_qualifier": ""
+    }
+  ],
+  "render_artifacts": [],
+  "approvals": [],
+  "revision_history": [],
+  "permissions": {
+    "allow_network": false,
+    "allow_paid_services": false,
+    "allow_model_downloads": false,
+    "allow_no_timeout": false
+  },
+  "limits": {
+    "max_json_bytes": 5242880,
+    "max_json_depth": 32,
+    "max_stdout_bytes": 16777216,
+    "default_timeout_s": 300.0,
+    "render_timeout_s": 1800.0,
+    "max_concurrency": 2
+  },
+  "extensions": {
+    "renderer": "remotion",
+    "tool_versions_snapshot": {
+      "ffmpeg": "ffmpeg version 9.1-essentials_build-www.gyan.dev Copyright (c) 2000-2026 the FFmpeg developers",
+      "ffprobe": "ffprobe.exe",
+      "remotion": "4.0.550",
+      "node": "v24.13.0",
+      "python": "3.13.15"
+    }
+  }
+}

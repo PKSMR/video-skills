@@ -54,3 +54,43 @@ export function stopMotionSpring(frame: number, fps: number, delayFrames = 0, st
     config: { damping: 15, stiffness: 240, mass: 0.75 },
   });
 }
+
+/** High-energy whip curve (fast middle travel, crisp magnetic settle; deterministic pure math). */
+export function whipEase(t: number): number {
+  const x = Math.max(0, Math.min(1, t));
+  return x < 0.5 ? 8 * x * x * x * x : 1 - Math.pow(-2 * x + 2, 4) / 2;
+}
+
+/**
+ * Physical anticipation-and-release progress curve: brief counter-pull before launch,
+ * brisk acceleration, optional controlled overshoot, then clean lock to 1.0.
+ */
+export function anticipationSnap(
+  t: number,
+  anticipationRatio = 0.16,
+  pullback = 0.08,
+  overshoot = 0.04,
+): number {
+  const x = Math.max(0, Math.min(1, t));
+  const a = Math.max(0.05, Math.min(0.35, anticipationRatio));
+  if (x <= a) {
+    return -pullback * Math.sin((x / a) * Math.PI);
+  }
+  const u = (x - a) / (1 - a);
+  const eased = 1 - Math.pow(1 - u, 3);
+  const ring = Math.sin(u * Math.PI) * Math.exp(-3.5 * u) * overshoot;
+  return eased + ring;
+}
+
+/**
+ * Deterministic musical beat-locked decay impulse in [0, 1] for rhythmic accents
+ * without relying on runtime WebAudio analyzers.
+ */
+export function beatPulse(frame: number, fps: number, bpm: number, decaySeconds = 0.18, offsetSeconds = 0): number {
+  if (bpm <= 0 || fps <= 0) return 0;
+  const beatDur = 60 / bpm;
+  const t = frame / fps - offsetSeconds;
+  if (t < 0) return 0;
+  const phase = t % beatDur;
+  return Math.exp(-phase / Math.max(0.02, decaySeconds));
+}

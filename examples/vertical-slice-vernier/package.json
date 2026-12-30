@@ -1,0 +1,22 @@
+{
+  "name": "vernier-vertical-slice",
+  "version": "1.0.0",
+  "private": true,
+  "description": "VERNIER — Video Skills 2.0 WP01.5 reproducible 24s vertical-slice motion design film",
+  "license": "MIT",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "studio": "remotion studio src/index.ts",
+    "produce": "python produce_vernier.py --mode all"
+  },
+  "dependencies": {
+    "@remotion/cli": "4.0.550",
+    "react": "19.0.0",
+    "react-dom": "19.0.0",
+    "remotion": "4.0.550"
+  },
+  "devDependencies": {
+    "@types/react": "19.0.0",
+    "typescript": "5.8.2"
+  }
+}

@@ -127,7 +127,7 @@ def main() -> int:
         smoke_index = t / "index.ts"
         smoke_root.write_text(
             f"""import React from "react";
-import {{ Composition }} from "remotion";
+import {{ Composition, Sequence }} from "remotion";
 import {{ MultiFormatDemo }} from "{ex_dir}/MultiFormatDemo";
 import {{ ArchitecturalGrid }} from "{prim_dir}/ArchitecturalGrid";
 import {{ ViewportFrame }} from "{prim_dir}/ViewportFrame";
@@ -148,6 +148,12 @@ const PortraitVideoDemo: React.FC = () => (
         sourceHeight={{900}}
         trimBeforeSeconds={{0.1}}
         playbackRate={{1.5}}
+        enterFrames={{0}}
+        cameraKeyframes={{[
+          {{ frame: 0, scale: 1, x: 0, y: 0 }},
+          {{ frame: 4, scale: 1.02, x: 0, y: 0 }},
+          {{ frame: 7, scale: 1, x: 0, y: 0 }},
+        ]}}
         viewportOverlay={{
           <SourceMagnifier
             videoSrc="demo_clip.mp4"
@@ -179,8 +185,71 @@ const PortraitVideoDemo: React.FC = () => (
     </div>
     <WordCaptionBar
       dir="auto"
-      lines={{[{{ startFrame: 0, endFrame: 8, words: [{{ text: "مرحبا", startFrame: 0, endFrame: 4 }}, {{ text: "Telemetry", startFrame: 4, endFrame: 8, emphasis: true }}] }}]}}
+      lines={{[
+        {{ startFrame: 0, endFrame: 4, words: [{{ text: "مرحبا", startFrame: 0, endFrame: 4 }}] }},
+        {{ startFrame: 4, endFrame: 8, words: [{{ text: "Telemetry", startFrame: 4, endFrame: 8, emphasis: true }}] }},
+      ]}}
     />
+  </div>
+);
+
+const PortraitVideoDelayedDemo: React.FC = () => (
+  <div style={{{{ width: "100%", height: "100%", backgroundColor: "#0F172A", position: "relative" }}}}>
+    <div style={{{{ position: "absolute", left: 60, top: 320 }}}}>
+      <ViewportFrame
+        videoSrc="demo_clip.mp4"
+        label="DELAYED STARTFRAME SYNC CHECK"
+        width={{960}}
+        height={{720}}
+        sourceWidth={{1440}}
+        sourceHeight={{900}}
+        trimBeforeSeconds={{0.1}}
+        playbackRate={{1.5}}
+        enterFrames={{0}}
+        cameraKeyframes={{[
+          {{ frame: 0, scale: 1, x: 0, y: 0 }},
+          {{ frame: 4, scale: 1.02, x: 0, y: 0 }},
+          {{ frame: 7, scale: 1, x: 0, y: 0 }},
+        ]}}
+        viewportOverlay={{
+          <>
+            <SourceMagnifier
+              videoSrc="demo_clip.mp4"
+              left={{540}}
+              top={{80}}
+              width={{360}}
+              height={{240}}
+              sourceWidth={{1440}}
+              sourceHeight={{900}}
+              focusX={{720}}
+              focusY={{450}}
+              trimBeforeSeconds={{0.1}}
+              playbackRate={{1.5}}
+              startFrame={{4}}
+              durationInFrames={{8}}
+            />
+            <Sequence from={{4}} durationInFrames={{8}}>
+              <SourceMagnifier
+                videoSrc="demo_clip.mp4"
+                left={{540}}
+                top={{400}}
+                width={{360}}
+                height={{240}}
+                sourceWidth={{1440}}
+                sourceHeight={{900}}
+                focusX={{720}}
+                focusY={{450}}
+                trimBeforeSeconds={{0.1}}
+                playbackRate={{1.5}}
+                startFrame={{0}}
+                parentTimelineOffsetFrames={{4}}
+                durationInFrames={{8}}
+              />
+            </Sequence>
+          </>
+        }}
+      />
+    </div>
   </div>
 );
 
@@ -188,6 +257,7 @@ export const SmokeRoot: React.FC = () => (
   <>
     <Composition id="SmokeLandscape" component={{MultiFormatDemo}} durationInFrames={{6}} fps={{24}} width={{1280}} height={{720}} />
     <Composition id="SmokePortrait" component={{PortraitVideoDemo}} durationInFrames={{8}} fps={{30}} width={{1080}} height={{1920}} />
+    <Composition id="SmokePortraitDelayed" component={{PortraitVideoDelayedDemo}} durationInFrames={{12}} fps={{30}} width={{1080}} height={{1920}} />
     <Composition id="SmokeSquare" component={{MultiFormatDemo}} durationInFrames={{6}} fps={{60}} width={{1080}} height={{1080}} />
   </>
 );
@@ -259,6 +329,32 @@ Config.overrideWebpackConfig((cfg) => ({{
             frame_diff = max(abs(a - b) for a, b in zip(rgb_pairs[0][1], rgb_pairs[1][1]))
             print(f"Temporal variation across frames 2 -> 6: delta={frame_diff}")
             assert frame_diff >= 30, "Synthetic frame-varying footage did not advance visually between frames 2 and 6!"
+
+        print("[3b/3] Verifying F-001 delayed SourceMagnifier sync (startFrame=4 direct & <Sequence from=4> mount)...")
+        delayed_pairs: list[tuple[int, tuple[int, int, int]]] = []
+        for f_idx in (5, 8):
+            still_png = t / f"still_delayed_{f_idx}.png"
+            subprocess.run([
+                "node", str(remotion_cli), "still", str(bundle_dir), "SmokePortraitDelayed", str(still_png),
+                f"--frame={f_idx}", f"--config={smoke_cfg}", "--quiet",
+            ], cwd=str(ws), check=True)
+            # ViewportFrame interior un-occluded left side: (220, 520)
+            # Direct startFrame=4 magnifier interior: left=60+540=600, top=320+38+80+30=468 -> center (780, 588)
+            # Sequence from=4 parentTimelineOffsetFrames=4 magnifier interior: top=320+38+400+30=788 -> center (780, 908)
+            vp_rgb = sample_png_rgb(still_png, 220, 520)
+            mag_direct_rgb = sample_png_rgb(still_png, 780, 588)
+            mag_seq_rgb = sample_png_rgb(still_png, 780, 908)
+            if vp_rgb is not None and mag_direct_rgb is not None and mag_seq_rgb is not None:
+                d_direct = max(abs(a - b) for a, b in zip(vp_rgb, mag_direct_rgb))
+                d_seq = max(abs(a - b) for a, b in zip(vp_rgb, mag_seq_rgb))
+                print(f"Delayed frame {f_idx}: VP={vp_rgb}, Direct(startFrame=4)={mag_direct_rgb} (d={d_direct}), Seq(offset=4)={mag_seq_rgb} (d={d_seq})")
+                assert d_direct <= 16, f"Direct startFrame=4 SourceMagnifier out of sync at frame {f_idx} (delta={d_direct})!"
+                assert d_seq <= 16, f"Sequence-mounted SourceMagnifier out of sync at frame {f_idx} (delta={d_seq})!"
+                delayed_pairs.append((f_idx, vp_rgb))
+        if len(delayed_pairs) == 2:
+            d_temp = max(abs(a - b) for a, b in zip(delayed_pairs[0][1], delayed_pairs[1][1]))
+            print(f"Delayed temporal variation across frames 5 -> 8: delta={d_temp}")
+            assert d_temp >= 30, "Delayed footage did not advance visually between frames 5 and 8!"
 
     return 0
 

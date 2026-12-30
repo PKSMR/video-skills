@@ -94,9 +94,11 @@ export const SourceMagnifier: React.FC<Props> = ({
   const videoLeft = Math.max(minPanX, Math.min(0, rawVideoLeft));
   const videoTop = Math.max(minPanY, Math.min(0, rawVideoTop));
 
-  // Synchronize source media position with ViewportFrame across trimBefore, playbackRate, and mount offset
+  // Synchronize source media position with ViewportFrame across trimBefore, playbackRate, and parent <Sequence> offset.
+  // NOTE: <Video> reads the enclosing <Sequence> frame clock directly, so do NOT add startFrame here (doing so
+  // double-counts startFrame when mounted directly inside ViewportFrame.viewportOverlay).
   const baseTrimFrames = Math.round(Math.max(0, trimBeforeSeconds) * fps);
-  const effectiveTrimFrames = baseTrimFrames + Math.round((startFrame + parentTimelineOffsetFrames) * playbackRate);
+  const effectiveTrimFrames = baseTrimFrames + Math.round(parentTimelineOffsetFrames * playbackRate);
 
   return (
     <div

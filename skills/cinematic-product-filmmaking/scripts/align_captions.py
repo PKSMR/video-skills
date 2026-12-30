@@ -5,7 +5,7 @@ Features:
   - Validates manifest coordinates cleanly (rejects negative/non-finite/reversed intervals and source-duration overruns).
   - Lazy source waveform loading: skips FFmpeg/WAV decode completely for ASR-only runs.
   - Supports timeline mapping metadata: trim_before_s, playback_rate, scene_start_frame, cumulative_overlap_frames.
-  - Optional local ASR wrapper (--transcribe-tool faster-whisper|whisperx|whisper-cpp) without auto-downloading models.
+  - Optional local ASR wrapper (--transcribe-tool faster-whisper|whisper-cpp; for WhisperX, pass pre-computed 'asrWords' JSON) without auto-downloading models.
   - Approximate fallback: RMS acoustic speech-envelope + Unicode/syllable-weight alignment, OR --phrase-fallback mode.
   - Guarantees whitespace normalization (zero empty tokens) and strictly non-overlapping frame boundaries.
   - Supports JSON, TypeScript (WordCaptionBar), SRT, and WebVTT exports with atomic non-destructive writes.
@@ -21,6 +21,7 @@ import math
 import os
 import re
 import shutil
+import signal
 import struct
 import subprocess
 import sys
@@ -29,6 +30,48 @@ import unicodedata
 import wave
 from pathlib import Path
 from typing import Any
+
+
+def terminate_process_tree(proc: subprocess.Popen) -> None:
+    if proc.poll() is not None:
+        return
+    try:
+        if os.name == "nt":
+            subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)], capture_output=True, text=True, timeout=10)
+        else:
+            os.killpg(os.getpgid(proc.pid), signal.SIGTERM)
+            try:
+                proc.wait(timeout=2)
+            except subprocess.TimeoutExpired:
+                os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
+    except Exception:
+        pass
+    try:
+        if proc.poll() is None:
+            proc.kill()
+    except Exception:
+        pass
+
+
+def run_cmd_with_timeout(cmd: list[str], timeout_s: float | None = 600.0, binary: bool = False) -> subprocess.CompletedProcess[Any]:
+    effective_timeout = None if (timeout_s is None or timeout_s == 0) else float(timeout_s)
+    popen_kwargs: dict[str, Any] = {"stdout": subprocess.PIPE, "stderr": subprocess.PIPE, "text": not binary}
+    if not binary:
+        popen_kwargs["encoding"] = "utf-8"
+        popen_kwargs["errors"] = "replace"
+    if os.name != "nt":
+        popen_kwargs["start_new_session"] = True
+    proc = subprocess.Popen(cmd, **popen_kwargs)
+    try:
+        stdout, stderr = proc.communicate(timeout=effective_timeout)
+    except subprocess.TimeoutExpired as exc:
+        terminate_process_tree(proc)
+        try:
+            proc.communicate(timeout=5)
+        except Exception:
+            pass
+        raise TimeoutError(f"Subprocess timed out after {effective_timeout}s: {cmd[0]}") from exc
+    return subprocess.CompletedProcess(cmd, proc.returncode, stdout, stderr)
 
 
 def fail(code: str, message: str, detail: Any = None, exit_code: int = 1) -> int:
@@ -52,7 +95,7 @@ def find_bin(name: str, ffmpeg_dir: str | None = None) -> str:
     raise FileNotFoundError(f"{exe} binary not found.")
 
 
-def probe_duration_s(ffprobe: str | None, src_path: Path) -> float | None:
+def probe_duration_s(ffprobe: str | None, src_path: Path, timeout_s: float = 600.0) -> float | None:
     if not src_path.exists():
         return None
     if src_path.suffix.lower() == ".wav":
@@ -65,9 +108,9 @@ def probe_duration_s(ffprobe: str | None, src_path: Path) -> float | None:
             pass
     if not ffprobe:
         return None
-    res = subprocess.run(
+    res = run_cmd_with_timeout(
         [ffprobe, "-v", "error", "-show_entries", "format=duration", "-of", "json", str(src_path)],
-        capture_output=True, text=True,
+        timeout_s=timeout_s,
     )
     if res.returncode != 0:
         return None
@@ -95,15 +138,18 @@ def load_wav_env(path: Path, win_s: float = 0.01) -> tuple[list[float], float]:
     return envs, win_s
 
 
-def load_source_env(ffmpeg: str, spec: dict, win_s: float = 0.01) -> tuple[list[float], float]:
+def load_source_env(ffmpeg: str, spec: dict, win_s: float = 0.01, timeout_s: float = 600.0) -> tuple[list[float], float, float]:
+    """Return (rms_envelope, win_s, env_offset_s) where env_offset_s is the source timestamp of envs[0]."""
     src_path = Path(spec["path"])
     if not src_path.exists():
         raise FileNotFoundError(f"Caption audio source not found: {src_path}")
     if src_path.suffix.lower() == ".wav" and "trim_before_s" not in spec and "duration_s" not in spec:
         try:
-            return load_wav_env(src_path, win_s)
+            envs, dt = load_wav_env(src_path, win_s)
+            return envs, dt, 0.0
         except ValueError:
             pass  # 24/32-bit WAV falls through safely to FFmpeg decode
+    env_offset_s = float(spec.get("trim_before_s", 0.0)) if "trim_before_s" in spec else 0.0
     with tempfile.TemporaryDirectory() as tmp:
         tmp_wav = Path(tmp) / "extract.wav"
         cmd = [ffmpeg, "-y", "-hide_banner", "-v", "error"]
@@ -112,10 +158,11 @@ def load_source_env(ffmpeg: str, spec: dict, win_s: float = 0.01) -> tuple[list[
         if "duration_s" in spec:
             cmd += ["-t", str(spec["duration_s"])]
         cmd += ["-i", str(src_path), "-vn", "-ar", "16000", "-ac", "1", "-c:a", "pcm_s16le", str(tmp_wav)]
-        res = subprocess.run(cmd, capture_output=True, text=True)
+        res = run_cmd_with_timeout(cmd, timeout_s=timeout_s)
         if res.returncode != 0 or not tmp_wav.exists() or tmp_wav.stat().st_size == 0:
             raise RuntimeError(f"Failed to decode source audio {src_path}: {res.stderr.strip()}")
-        return load_wav_env(tmp_wav, win_s)
+        envs, dt = load_wav_env(tmp_wav, win_s)
+        return envs, dt, env_offset_s
 
 
 def tokenize_words(text: str) -> list[str]:
@@ -248,6 +295,21 @@ def enforce_non_overlapping_words(out_words: list[dict], end_frame_bound: int) -
     return out_words
 
 
+def parse_fps_exact(val: Any) -> float:
+    """Parse numeric or rational string FPS (e.g. '30000/1001', '24000/1001', 30)."""
+    from fractions import Fraction
+    if isinstance(val, str) and "/" in val:
+        n_s, d_s = val.split("/", 1)
+        f = Fraction(int(n_s.strip()), int(d_s.strip()))
+        if f <= 0:
+            raise ValueError(f"Invalid fractional fps: {val!r}")
+        return float(f)
+    fps = float(val)
+    if not math.isfinite(fps) or fps <= 0:
+        raise ValueError(f"Invalid fps: {val!r}")
+    return fps
+
+
 def align_clause(
     envs: list[float] | None,
     dt: float,
@@ -256,9 +318,13 @@ def align_clause(
     src_spec: dict,
     src_duration: float | None,
     phrase_fallback: bool = False,
+    env_offset_s: float = 0.0,
+    tail_hold_s: float = 0.067,
 ) -> tuple[dict, str]:
     t0, t1, gf = validate_clause_and_map(clause, src_spec, fps, src_duration)
     emp_set = {e.lower() for e in clause.get("emphasis", [])}
+    # F-012: FPS-independent tail hold computed in seconds -> exact frames for any FPS (24/25/30/29.97/60).
+    tail_hold_frames = max(0, int(round(max(0.0, float(clause.get("tail_hold_s", tail_hold_s))) * fps)))
 
     asr_words = clause.get("asrWords")
     if asr_words:
@@ -268,9 +334,22 @@ def align_clause(
             sf = map_source_sec_to_frame(float(item["start"]), clause, src_spec, gf, fps)
             ef = max(sf + 1, map_source_sec_to_frame(float(item["end"]), clause, src_spec, gf, fps))
             clean = w.strip('.,—!?;:"“”।،').lower()
-            out_words.append({"text": w, "startFrame": sf, "endFrame": ef, "emphasis": clean in emp_set})
+            w_entry: dict[str, Any] = {"text": w, "startFrame": sf, "endFrame": ef, "emphasis": clean in emp_set}
+            # Preserve real tool-provided confidence only — never invent confidence percentages!
+            if "probability" in item and item["probability"] is not None:
+                w_entry["confidence"] = round(float(item["probability"]), 4)
+            elif "confidence" in item and item["confidence"] is not None:
+                w_entry["confidence"] = round(float(item["confidence"]), 4)
+            out_words.append(w_entry)
         enforce_non_overlapping_words(out_words, out_words[-1]["endFrame"])
-        return {"startFrame": out_words[0]["startFrame"], "endFrame": out_words[-1]["endFrame"] + 2, "words": out_words}, "asr"
+        align_src = str(clause.get("alignment_source") or "asr_generated")
+        return {
+            "startFrame": out_words[0]["startFrame"],
+            "endFrame": out_words[-1]["endFrame"] + tail_hold_frames,
+            "words": out_words,
+            "alignmentSource": align_src,
+            **({"speaker": str(clause["speaker"])} if clause.get("speaker") else {}),
+        }, "asr"
 
     words = tokenize_words(clause["text"])
     if not words:
@@ -284,12 +363,16 @@ def align_clause(
         phrase_text = " ".join(words)
         return {
             "startFrame": sf_clause,
-            "endFrame": ef_clause + 2,
+            "endFrame": ef_clause + tail_hold_frames,
             "words": [{"text": phrase_text, "startFrame": sf_clause, "endFrame": ef_clause, "emphasis": False}],
+            "alignmentSource": "phrase_fallback",
+            **({"speaker": str(clause["speaker"])} if clause.get("speaker") else {}),
         }, "phrase_fallback"
 
     assert envs is not None
-    i0, i1 = max(0, int(round(t0 / dt))), min(len(envs), int(round(t1 / dt)))
+    t0_rel = max(0.0, t0 - env_offset_s)
+    t1_rel = max(t0_rel, t1 - env_offset_s)
+    i0, i1 = max(0, int(round(t0_rel / dt))), min(len(envs), int(round(t1_rel / dt)))
     sub = envs[i0:i1] or [0.05]
     wts = [unicode_word_weight(w) for w in words]
     tot_w = sum(wts) or 1.0
@@ -322,7 +405,13 @@ def align_clause(
         out_words.append({"text": w, "startFrame": sf, "endFrame": ef, "emphasis": clean in emp_set})
 
     enforce_non_overlapping_words(out_words, ef_clause)
-    return {"startFrame": out_words[0]["startFrame"], "endFrame": out_words[-1]["endFrame"] + 2, "words": out_words}, "rms_acoustic_fallback"
+    return {
+        "startFrame": out_words[0]["startFrame"],
+        "endFrame": out_words[-1]["endFrame"] + tail_hold_frames,
+        "words": out_words,
+        "alignmentSource": "rms_estimated",
+        **({"speaker": str(clause["speaker"])} if clause.get("speaker") else {}),
+    }, "rms_acoustic_fallback"
 
 
 def format_ts_srt(seconds: float) -> str:
@@ -384,8 +473,9 @@ def run_local_asr_helper(
     model_arg: str | None,
     asr_prompt: str | None = None,
     ffmpeg_dir: str | None = None,
+    timeout_s: float = 600.0,
 ) -> list[dict]:
-    """Optional offline ASR invocation. Never downloads models automatically unless user pre-cached or configured."""
+    """Optional offline ASR invocation (faster-whisper or whisper-cpp). Never auto-downloads models."""
     if tool == "faster-whisper":
         try:
             from faster_whisper import WhisperModel  # type: ignore
@@ -402,12 +492,14 @@ def run_local_asr_helper(
         try:
             import numpy as np  # type: ignore
             ff = find_bin("ffmpeg", ffmpeg_dir)
-            raw = subprocess.check_output(
+            pcm_res = run_cmd_with_timeout(
                 [ff, "-v", "error", "-i", str(audio), "-ar", "16000", "-ac", "1", "-f", "f32le", "-"],
-                stderr=subprocess.PIPE,
+                timeout_s=timeout_s, binary=True,
             )
-            if raw:
-                audio_input = np.frombuffer(raw, dtype=np.float32)
+            if pcm_res.returncode == 0 and pcm_res.stdout:
+                audio_input = np.frombuffer(pcm_res.stdout, dtype=np.float32)
+        except TimeoutError:
+            raise
         except Exception:
             audio_input = str(audio)
 
@@ -422,15 +514,6 @@ def run_local_asr_helper(
                 words.append({"word": w.word.strip(), "start": round(float(w.start), 3), "end": round(float(w.end), 3)})
         return words
 
-    if tool == "whisperx":
-        exe = shutil.which("whisperx")
-        if not exe:
-            raise RuntimeError("whisperx CLI not found on PATH.")
-        raise RuntimeError(
-            f"Run whisperx manually on clean audio to produce word JSON without automatic model downloads: "
-            f"{exe} {audio} --output_format json"
-        )
-
     if tool == "whisper-cpp":
         exe = shutil.which("whisper-cli") or shutil.which("main")
         if not exe or not model_arg:
@@ -443,8 +526,13 @@ def run_local_asr_helper(
             clean_prompt = asr_prompt.strip() if asr_prompt else ""
             if clean_prompt:
                 cmd += ["--prompt", clean_prompt]
-            subprocess.run(cmd, check=True)
-            raw = json.loads((Path(str(out_prefix) + ".json")).read_text(encoding="utf-8"))
+            res = run_cmd_with_timeout(cmd, timeout_s=timeout_s)
+            if res.returncode != 0:
+                raise RuntimeError(f"whisper.cpp failed (exit {res.returncode}): {res.stderr.strip()}")
+            out_json = Path(str(out_prefix) + ".json")
+            if not out_json.exists():
+                raise RuntimeError("whisper.cpp exited 0 without producing expected JSON output.")
+            raw = json.loads(out_json.read_text(encoding="utf-8"))
             words = []
             for item in raw.get("transcription", []):
                 for tok in item.get("tokens", []):
@@ -466,11 +554,20 @@ def main() -> int:
     parser.add_argument("--ffmpeg-dir", help="Optional FFmpeg binary directory")
     parser.add_argument("--phrase-fallback", action="store_true", help="Emit clean whole-clause lines instead of approximate per-word estimation")
     parser.add_argument("--overwrite", action="store_true", help="Allow overwriting existing --out / --srt / --vtt files")
-    parser.add_argument("--transcribe-tool", choices=["faster-whisper", "whisperx", "whisper-cpp"], help="Optional local ASR helper outputting word JSON")
+    parser.add_argument("--tail-hold-s", type=float, default=None, help="FPS-independent cue tail hold duration in seconds (default 0.067s ~ 2f@30fps; overrides manifest tailHoldSec)")
+    parser.add_argument("--ts-import-path", default="../components/WordCaptionBar", help="Configurable TypeScript import path for CaptionLine (default '../components/WordCaptionBar')")
+    parser.add_argument("--transcribe-tool", choices=["faster-whisper", "whisper-cpp"], help="Optional local offline ASR helper outputting word JSON (for external WhisperX output, pass pre-computed 'asrWords' in the manifest)")
     parser.add_argument("--asr-audio", type=Path, help="Input WAV/MP4 for --transcribe-tool")
     parser.add_argument("--asr-model-path", help="Local pre-downloaded model directory/file for --transcribe-tool")
     parser.add_argument("--asr-prompt", help="Optional domain vocabulary/proper-noun hint for --transcribe-tool")
+    parser.add_argument("--timeout", type=float, default=600.0, help="Per-subprocess execution deadline in seconds (default 600; 0 requires --allow-no-timeout)")
+    parser.add_argument("--allow-no-timeout", action="store_true", help="Explicitly authorize disabling subprocess deadlines when --timeout 0 is set")
     args = parser.parse_args()
+
+    if not math.isfinite(args.timeout) or args.timeout < 0:
+        return fail("INVALID_ARGUMENT", f"--timeout must be finite and >= 0, got {args.timeout}")
+    if args.timeout == 0 and not args.allow_no_timeout:
+        return fail("INVALID_ARGUMENT", "Disabling subprocess timeouts (--timeout 0) requires explicit --allow-no-timeout.")
 
     if args.transcribe_tool:
         if not args.asr_audio or not args.asr_audio.exists():
@@ -484,9 +581,12 @@ def main() -> int:
                 args.asr_model_path,
                 asr_prompt=args.asr_prompt,
                 ffmpeg_dir=args.ffmpeg_dir,
+                timeout_s=args.timeout,
             )
             print(json.dumps({"ok": True, "asrWords": words}, indent=2, ensure_ascii=False))
             return 0
+        except TimeoutError as exc:
+            return fail("SUBPROCESS_TIMEOUT", str(exc))
         except Exception as exc:
             return fail("ASR_ERROR", str(exc))
 
@@ -497,9 +597,10 @@ def main() -> int:
         data = json.loads(args.manifest.read_text(encoding="utf-8"))
         if not isinstance(data, dict) or "sources" not in data or "clauses" not in data:
             raise ValueError("Manifest JSON must be an object containing 'sources' and 'clauses'.")
-        fps = float(data.get("fps", 30))
-        if not math.isfinite(fps) or fps <= 0:
-            raise ValueError(f"Invalid fps: {fps}")
+        fps = parse_fps_exact(data.get("fps", 30))
+        tail_hold_s = float(args.tail_hold_s if args.tail_hold_s is not None else data.get("tailHoldSec", 0.067))
+        if not math.isfinite(tail_hold_s) or tail_hold_s < 0:
+            raise ValueError(f"Invalid tail_hold_s: {tail_hold_s}")
     except Exception as exc:
         return fail("INVALID_MANIFEST", str(exc))
 
@@ -529,17 +630,23 @@ def main() -> int:
                     return fail("MISSING_FFMPEG", str(exc))
 
     durations: dict[str, float | None] = {}
-    for k, spec in sources.items():
-        durations[k] = probe_duration_s(ffprobe_bin, Path(spec["path"]))
+    try:
+        for k, spec in sources.items():
+            durations[k] = probe_duration_s(ffprobe_bin, Path(spec["path"]), timeout_s=args.timeout)
+    except TimeoutError as exc:
+        return fail("SUBPROCESS_TIMEOUT", str(exc))
 
-    envs: dict[str, tuple[list[float], float]] = {}
+    envs: dict[str, tuple[list[float], float, float]] = {}
     try:
         for k in sorted(needed_audio_sources):
             spec = sources[k]
             if ffmpeg_bin:
-                envs[k] = load_source_env(ffmpeg_bin, spec)
+                envs[k] = load_source_env(ffmpeg_bin, spec, timeout_s=args.timeout)
             else:
-                envs[k] = load_wav_env(Path(spec["path"]))
+                e_vals, e_dt = load_wav_env(Path(spec["path"]))
+                envs[k] = (e_vals, e_dt, 0.0)
+    except TimeoutError as exc:
+        return fail("SUBPROCESS_TIMEOUT", str(exc))
     except Exception as exc:
         return fail("AUDIO_LOAD_FAILED", str(exc))
 
@@ -548,12 +655,14 @@ def main() -> int:
     try:
         for c in clauses:
             sk = c["source"]
-            env_pair = envs.get(sk)
+            env_triple = envs.get(sk)
             line, method = align_clause(
-                env_pair[0] if env_pair else None,
-                env_pair[1] if env_pair else 0.01,
+                env_triple[0] if env_triple else None,
+                env_triple[1] if env_triple else 0.01,
                 fps, c, sources[sk], durations.get(sk),
                 phrase_fallback=args.phrase_fallback,
+                env_offset_s=env_triple[2] if env_triple else 0.0,
+                tail_hold_s=tail_hold_s,
             )
             lines.append(line)
             methods.append(method)
@@ -567,8 +676,9 @@ def main() -> int:
                 f"Clauses out of chronological order at index {i + 1}: "
                 f"startFrame {lines[i + 1]['startFrame']} < previous {lines[i]['startFrame']}.",
             )
-        # Tolerate tiny 3-frame tail hold padding between sequential lines, reject genuine multi-frame overlaps
-        if lines[i]["endFrame"] - 3 > lines[i + 1]["startFrame"]:
+        # Tolerate tiny FPS-independent tail hold padding (<= 0.12s) between sequential lines, reject genuine multi-frame overlaps
+        max_tol_frames = max(3, int(round(0.12 * fps)))
+        if lines[i]["endFrame"] - max_tol_frames > lines[i + 1]["startFrame"]:
             return fail(
                 "OVERLAPPING_CLAUSES",
                 f"Clause {i} overlaps clause {i + 1}: endFrame {lines[i]['endFrame']} > next startFrame {lines[i + 1]['startFrame']}.",
@@ -593,7 +703,7 @@ def main() -> int:
                 return fail("OUTPUT_EXISTS", f"Refusing to overwrite {args.out} without --overwrite.")
             if args.out.suffix == ".ts":
                 ts = (
-                    'import type { CaptionLine } from "../components/WordCaptionBar";\n\n'
+                    f'import type {{ CaptionLine }} from "{args.ts_import_path}";\n\n'
                     f"export const FILM_CAPTIONS: readonly CaptionLine[] = {payload};\n"
                 )
                 atomic_write_text(args.out, ts)

@@ -19,11 +19,57 @@ import math
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
+import threading
 from pathlib import Path
 from typing import Any
+
+
+def terminate_process_tree(proc: subprocess.Popen) -> None:
+    """Best-effort process-tree termination on Windows and POSIX."""
+    if proc.poll() is not None:
+        return
+    try:
+        if os.name == "nt":
+            subprocess.run(
+                ["taskkill", "/F", "/T", "/PID", str(proc.pid)],
+                capture_output=True, text=True, timeout=10,
+            )
+        else:
+            os.killpg(os.getpgid(proc.pid), signal.SIGTERM)
+            try:
+                proc.wait(timeout=2)
+            except subprocess.TimeoutExpired:
+                os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
+    except Exception:
+        pass
+    try:
+        if proc.poll() is None:
+            proc.kill()
+    except Exception:
+        pass
+
+
+def run_cmd_with_timeout(cmd: list[str], timeout_s: float | None = 300.0) -> subprocess.CompletedProcess[str]:
+    """Run a command with optional execution deadline and process-tree cleanup on timeout."""
+    effective_timeout = None if (timeout_s is None or timeout_s == 0) else float(timeout_s)
+    popen_kwargs: dict[str, Any] = {"stdout": subprocess.PIPE, "stderr": subprocess.PIPE, "text": True, "encoding": "utf-8", "errors": "replace"}
+    if os.name != "nt":
+        popen_kwargs["start_new_session"] = True
+    proc = subprocess.Popen(cmd, **popen_kwargs)
+    try:
+        stdout, stderr = proc.communicate(timeout=effective_timeout)
+    except subprocess.TimeoutExpired as exc:
+        terminate_process_tree(proc)
+        try:
+            proc.communicate(timeout=5)
+        except Exception:
+            pass
+        raise TimeoutError(f"Subprocess timed out after {effective_timeout}s: {cmd[0]}") from exc
+    return subprocess.CompletedProcess(cmd, proc.returncode, stdout, stderr)
 
 
 def fail(code: str, message: str, detail: Any = None, exit_code: int = 1) -> int:
@@ -82,21 +128,39 @@ def extract_rotation_deg(v_stream: dict) -> int:
     return 0
 
 
-def probe_media(ffprobe: str, target: Path) -> dict:
+def probe_media(ffprobe: str, target: Path, timeout_s: float = 300.0) -> dict:
     cmd = [
         ffprobe, "-v", "error",
         "-show_entries",
         "stream=index,codec_type,codec_name,pix_fmt,width,height,r_frame_rate,avg_frame_rate,nb_frames,duration,sample_rate,channels,bit_rate:stream_tags:stream_side_data",
-        "-show_entries", "format=duration,size,bit_rate,format_name",
+        "-show_entries", "format=duration,size,bit_rate,format_name:format_tags",
         "-of", "json", str(target),
     ]
-    res = subprocess.run(cmd, capture_output=True, text=True)
+    res = run_cmd_with_timeout(cmd, timeout_s=timeout_s)
     if res.returncode != 0:
         raise RuntimeError(f"ffprobe failed: {res.stderr.strip()}")
     try:
-        data = json.loads(res.stdout)
+        raw_data = json.loads(res.stdout)
     except json.JSONDecodeError as exc:
         raise RuntimeError(f"Corrupted ffprobe JSON output: {exc}") from exc
+
+    # Defense-in-depth (F-013): project ffprobe output through strict structural allowlist
+    # so arbitrary freeform tags (comment, title, description) are dropped rather than echoed raw.
+    skill_root = Path(__file__).resolve().parents[1]
+    if str(skill_root) not in sys.path:
+        sys.path.insert(0, str(skill_root))
+    from video_skills.security import sanitize_untrusted_metadata
+
+    sanitized = sanitize_untrusted_metadata(raw_data)
+    data: dict[str, Any] = {
+        "streams": sanitized["streams"],
+        "format": sanitized["format"],
+        "untrusted_metadata": {
+            "trust": sanitized["trust"],
+            "defense_in_depth_note": sanitized["defense_in_depth_note"],
+            "dropped_untrusted_tag_keys": sanitized["dropped_untrusted_tag_keys"],
+        },
+    }
 
     streams = data.get("streams") or []
     fmt = data.get("format") or {}
@@ -147,14 +211,14 @@ def probe_media(ffprobe: str, target: Path) -> dict:
     return data
 
 
-def read_video_pts(ffprobe: str, target: Path, fallback_fps: float | None, duration_s: float | None) -> list[float]:
+def read_video_pts(ffprobe: str, target: Path, fallback_fps: float | None, duration_s: float | None, timeout_s: float = 300.0) -> list[float]:
     """Read real presentation timestamps from video packets (fast, works for CFR & VFR)."""
     cmd = [
         ffprobe, "-v", "error", "-select_streams", "v:0",
         "-show_packets", "-show_entries", "packet=pts_time,dts_time",
         "-of", "json", str(target),
     ]
-    res = subprocess.run(cmd, capture_output=True, text=True)
+    res = run_cmd_with_timeout(cmd, timeout_s=timeout_s)
     pts_list: list[float] = []
     if res.returncode == 0:
         try:
@@ -181,7 +245,7 @@ def read_video_pts(ffprobe: str, target: Path, fallback_fps: float | None, durat
     return []
 
 
-def detect_silences(ffmpeg: str, target: Path, has_audio: bool, noise_db: float, min_dur: float) -> tuple[list[dict], str | None]:
+def detect_silences(ffmpeg: str, target: Path, has_audio: bool, noise_db: float, min_dur: float, timeout_s: float = 300.0) -> tuple[list[dict], str | None]:
     if not has_audio:
         return [], "No audio stream present; silence detection skipped."
     cmd = [
@@ -189,17 +253,12 @@ def detect_silences(ffmpeg: str, target: Path, has_audio: bool, noise_db: float,
         "-vn", "-af", f"silencedetect=noise={noise_db}dB:d={min_dur}",
         "-f", "null", "-",
     ]
-    res = subprocess.run(cmd, capture_output=True, text=True)
-    events: list[dict] = []
-    for line in res.stderr.splitlines():
-        m_start = re.search(r"silence_start:\s*([0-9.]+)", line)
-        m_end = re.search(r"silence_end:\s*([0-9.]+)\s*\|\s*silence_duration:\s*([0-9.]+)", line)
-        if m_start:
-            events.append({"silence_start": float(m_start.group(1))})
-        elif m_end and events:
-            events[-1]["silence_end"] = float(m_end.group(1))
-            events[-1]["silence_duration"] = float(m_end.group(2))
-    return events, None
+    res = run_cmd_with_timeout(cmd, timeout_s=timeout_s)
+    # Delegate to shared F-010 parser (supports ints, decimals, scientific notation, valid negatives, EOS)
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from video_skills.media_utils import parse_silencedetect_stderr
+    parsed = parse_silencedetect_stderr(res.stderr)
+    return parsed["events"], None
 
 
 def parse_roi(roi_str: str | None, disp_w: int, disp_h: int, normalized: bool) -> tuple[int, int, int, int] | None:
@@ -320,6 +379,7 @@ def scan_motion(
     sample_hz: float,
     threshold: float,
     roi_tuple: tuple[int, int, int, int] | None,
+    timeout_s: float = 300.0,
 ) -> dict:
     """Scan luminance motion diffs using image2pipe PNG streaming and true packet PTS timestamps."""
     summary = probe["summary"]
@@ -331,7 +391,7 @@ def scan_motion(
         raise ValueError(f"--motion-threshold must be finite and >= 0, got {threshold}")
 
     dur = summary.get("duration_s")
-    pts_table = read_video_pts(ffprobe, target, summary.get("avg_fps") or summary.get("r_fps"), dur)
+    pts_table = read_video_pts(ffprobe, target, summary.get("avg_fps") or summary.get("r_fps"), dur, timeout_s=timeout_s)
 
     disp_w, disp_h = summary.get("display_dimensions") or [160, 90]
     aw = 160
@@ -347,8 +407,21 @@ def scan_motion(
         "-vf", ",".join(vf_parts),
         "-an", "-f", "image2pipe", "-c:v", "png", "-",
     ]
-    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    popen_kwargs: dict[str, Any] = {"stdout": subprocess.PIPE, "stderr": subprocess.PIPE}
+    if os.name != "nt":
+        popen_kwargs["start_new_session"] = True
+    proc = subprocess.Popen(cmd, **popen_kwargs)
     assert proc.stdout is not None and proc.stderr is not None
+
+    timed_out = [False]
+    timer: threading.Timer | None = None
+    if timeout_s and timeout_s > 0:
+        def _kill() -> None:
+            timed_out[0] = True
+            terminate_process_tree(proc)
+        timer = threading.Timer(timeout_s, _kill)
+        timer.daemon = True
+        timer.start()
 
     min_step_s = 1.0 / sample_hz
     last_sample_t = -min_step_s
@@ -379,11 +452,15 @@ def scan_motion(
                     last_sample_t = cur_t
             frame_idx += 1
     finally:
+        if timer is not None:
+            timer.cancel()
         proc.stdout.close()
         stderr_txt = proc.stderr.read().decode("utf-8", errors="replace").strip()
         proc.stderr.close()
         rc = proc.wait()
 
+    if timed_out[0]:
+        raise TimeoutError(f"Motion scan exceeded timeout ({timeout_s}s)")
     if rc != 0:
         raise RuntimeError(f"Motion scan decode failed: {stderr_txt}")
 
@@ -430,6 +507,7 @@ def extract_frames(
     contact_sheet: Path | None = None,
     allow_end_clamp: bool = False,
     overwrite: bool = False,
+    timeout_s: float = 300.0,
 ) -> list[dict]:
     summary = probe["summary"]
     if not summary.get("has_video"):
@@ -469,16 +547,19 @@ def extract_frames(
         os.close(fd)
         tmp_path = Path(tmp_name)
         try:
-            res = subprocess.run(
+            res = run_cmd_with_timeout(
                 [ffmpeg, "-y", "-hide_banner", "-v", "error", "-ss", f"{eff_ts:.4f}", "-i", str(target), "-frames:v", "1", str(tmp_path)],
-                capture_output=True, text=True,
+                timeout_s=timeout_s,
             )
             if res.returncode != 0:
                 raise RuntimeError(f"ffmpeg failed at {eff_ts:.3f}s: {res.stderr.strip()}")
             verify_png_valid(tmp_path)
 
             if draw_grid:
-                from PIL import Image, ImageDraw
+                try:
+                    from PIL import Image, ImageDraw
+                except ImportError as exc:
+                    raise RuntimeError("Optional dependency Pillow is required for --grid (install with: pip install pillow)") from exc
                 with Image.open(tmp_path).convert("RGB") as im:
                     w, h = im.size
                     d = ImageDraw.Draw(im)
@@ -508,7 +589,10 @@ def extract_frames(
     if contact_sheet and saved:
         if contact_sheet.exists() and not overwrite:
             raise FileExistsError(f"Contact sheet already exists without --overwrite: {contact_sheet}")
-        from PIL import Image, ImageDraw
+        try:
+            from PIL import Image, ImageDraw
+        except ImportError as exc:
+            raise RuntimeError("Optional dependency Pillow is required for --contact-sheet (install with: pip install pillow)") from exc
         cols = min(4, len(saved))
         rows = (len(saved) + cols - 1) // cols
         tw, th = 480, 270
@@ -554,7 +638,14 @@ def main() -> int:
     parser.add_argument("--grid", action="store_true", help="Overlay 100px native coordinate grid on extracted frames")
     parser.add_argument("--contact-sheet", type=Path, help="Optional PNG path to save thumbnail contact sheet")
     parser.add_argument("--overwrite", action="store_true", help="Allow overwriting existing extracted frames or contact sheet")
+    parser.add_argument("--timeout", type=float, default=300.0, help="Per-subprocess execution deadline in seconds (default 300; 0 requires --allow-no-timeout)")
+    parser.add_argument("--allow-no-timeout", action="store_true", help="Explicitly authorize disabling subprocess deadlines when --timeout 0 is set")
     args = parser.parse_args()
+
+    if not math.isfinite(args.timeout) or args.timeout < 0:
+        return fail("INVALID_ARGUMENT", f"--timeout must be finite and >= 0, got {args.timeout}")
+    if args.timeout == 0 and not args.allow_no_timeout:
+        return fail("INVALID_ARGUMENT", "Disabling subprocess timeouts (--timeout 0) requires explicit --allow-no-timeout.")
 
     if not args.input.exists() or not args.input.is_file():
         return fail("INPUT_NOT_FOUND", f"Input file not found: {args.input}")
@@ -566,7 +657,9 @@ def main() -> int:
         return fail("MISSING_FFMPEG", str(exc))
 
     try:
-        probe = probe_media(ffprobe, args.input)
+        probe = probe_media(ffprobe, args.input, timeout_s=args.timeout)
+    except TimeoutError as exc:
+        return fail("SUBPROCESS_TIMEOUT", str(exc))
     except Exception as exc:
         return fail("CORRUPT_OR_UNREADABLE_MEDIA", str(exc), {"file": str(args.input)})
 
@@ -576,7 +669,7 @@ def main() -> int:
     try:
         if args.silences:
             silences, sil_warn = detect_silences(
-                ffmpeg, args.input, probe["summary"]["has_audio"], args.silence_db, args.silence_dur
+                ffmpeg, args.input, probe["summary"]["has_audio"], args.silence_db, args.silence_dur, timeout_s=args.timeout
             )
             report["silences"] = silences
             if sil_warn:
@@ -586,7 +679,7 @@ def main() -> int:
             disp = probe["summary"].get("display_dimensions") or [0, 0]
             roi_tuple = parse_roi(args.roi, disp[0], disp[1], args.roi_normalized)
             report["motion_scan"] = scan_motion(
-                ffmpeg, ffprobe, args.input, probe, args.scan_fps, args.motion_threshold, roi_tuple
+                ffmpeg, ffprobe, args.input, probe, args.scan_fps, args.motion_threshold, roi_tuple, timeout_s=args.timeout
             )
 
         if args.timestamps:
@@ -594,7 +687,10 @@ def main() -> int:
                 ffmpeg, args.input, probe, args.timestamps, args.out_dir,
                 draw_grid=args.grid, contact_sheet=args.contact_sheet,
                 allow_end_clamp=args.allow_end_clamp, overwrite=args.overwrite,
+                timeout_s=args.timeout,
             )
+    except TimeoutError as exc:
+        return fail("SUBPROCESS_TIMEOUT", str(exc))
     except FileExistsError as exc:
         return fail("OUTPUT_EXISTS", str(exc), {"hint": "Pass --overwrite or specify a fresh --out-dir."})
     except ValueError as exc:

@@ -40,6 +40,8 @@ export const StagePipeline: React.FC<Props> = ({
   }
 
   const theme = { ...DEFAULT_STUDIO_THEME, ...themeOverrides };
+  const surfaceInk = theme.surfaceInk ?? "#F3F4F6";
+  const surfaceInkMuted = theme.surfaceInkMuted ?? "#C2C7D0";
   const frame = useCurrentFrame();
   const { width: compWidth, height: compHeight, fps } = useVideoConfig();
   const safe = getSafeArea(compWidth, compHeight, true);
@@ -126,10 +128,10 @@ export const StagePipeline: React.FC<Props> = ({
                 <div style={{ fontFamily: theme.monoFont, fontSize: 13, fontWeight: 600, color: accent, letterSpacing: "0.08em", marginTop: 4 }}>
                   {stage.num}
                 </div>
-                <div style={{ fontFamily: theme.displayFont, fontSize: titleSize, lineHeight: 1.08, color: "#F3F4F6", marginTop: 6, overflowWrap: "break-word" }}>
+                <div style={{ fontFamily: theme.displayFont, fontSize: titleSize, lineHeight: 1.08, color: surfaceInk, marginTop: 6, overflowWrap: "break-word" }}>
                   {stage.title}
                 </div>
-                <div style={{ fontFamily: theme.sansFont, fontSize: bodySize, lineHeight: 1.38, color: "#C2C7D0", marginTop: 8, overflowWrap: "break-word" }}>
+                <div style={{ fontFamily: theme.sansFont, fontSize: bodySize, lineHeight: 1.38, color: surfaceInkMuted, marginTop: 8, overflowWrap: "break-word" }}>
                   {stage.summary}
                 </div>
               </div>

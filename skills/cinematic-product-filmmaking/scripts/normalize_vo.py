@@ -24,7 +24,7 @@ import math
 import os
 import re
 import shutil
-import struct
+import signal
 import subprocess
 import sys
 import tempfile
@@ -34,6 +34,45 @@ from typing import Any
 
 
 SUPPORTED_EXTS = {".wav", ".flac", ".m4a", ".mp3", ".ogg", ".aac", ".opus", ".aiff"}
+
+
+def terminate_process_tree(proc: subprocess.Popen) -> None:
+    if proc.poll() is not None:
+        return
+    try:
+        if os.name == "nt":
+            subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)], capture_output=True, text=True, timeout=10)
+        else:
+            os.killpg(os.getpgid(proc.pid), signal.SIGTERM)
+            try:
+                proc.wait(timeout=2)
+            except subprocess.TimeoutExpired:
+                os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
+    except Exception:
+        pass
+    try:
+        if proc.poll() is None:
+            proc.kill()
+    except Exception:
+        pass
+
+
+def run_cmd_with_timeout(cmd: list[str], timeout_s: float | None = 300.0) -> subprocess.CompletedProcess[str]:
+    effective_timeout = None if (timeout_s is None or timeout_s == 0) else float(timeout_s)
+    popen_kwargs: dict[str, Any] = {"stdout": subprocess.PIPE, "stderr": subprocess.PIPE, "text": True, "encoding": "utf-8", "errors": "replace"}
+    if os.name != "nt":
+        popen_kwargs["start_new_session"] = True
+    proc = subprocess.Popen(cmd, **popen_kwargs)
+    try:
+        stdout, stderr = proc.communicate(timeout=effective_timeout)
+    except subprocess.TimeoutExpired as exc:
+        terminate_process_tree(proc)
+        try:
+            proc.communicate(timeout=5)
+        except Exception:
+            pass
+        raise TimeoutError(f"Subprocess timed out after {effective_timeout}s: {cmd[0]}") from exc
+    return subprocess.CompletedProcess(cmd, proc.returncode, stdout, stderr)
 
 
 def fail(code: str, message: str, detail: Any = None, exit_code: int = 1) -> int:
@@ -57,22 +96,22 @@ def find_bin(name: str, ffmpeg_dir: str | None = None) -> str:
     raise FileNotFoundError(f"{exe} binary not found. Provide on PATH or via --ffmpeg-dir.")
 
 
-def ffmpeg_has_filter(ffmpeg: str, filter_name: str) -> bool:
-    res = subprocess.run([ffmpeg, "-hide_banner", "-filters"], capture_output=True, text=True)
+def ffmpeg_has_filter(ffmpeg: str, filter_name: str, timeout_s: float = 300.0) -> bool:
+    res = run_cmd_with_timeout([ffmpeg, "-hide_banner", "-filters"], timeout_s=timeout_s)
     if res.returncode != 0:
         return False
-    # Match exact FFmpeg filter-table format: " T.. rubberband  A->A  ..." (avoids matching description text)
-    pattern = re.compile(rf"^\s*[A-Z\.]{{3,}}\s+{re.escape(filter_name)}\s")
+    # Match exact FFmpeg filter-table format: " T.. rubberband A->A ..." or FFmpeg 9.x 2-char " TS rubberband ..."
+    pattern = re.compile(rf"^\s*[A-Z\.]{{2,4}}\s+{re.escape(filter_name)}\s")
     return any(pattern.search(line) for line in res.stdout.splitlines())
 
 
-def decode_for_inspection(ffmpeg: str, src: Path, inspect_sr: int = 16000) -> tuple[list[int], int]:
-    """Decode any audio file safely to mono 16-bit PCM in temp for silence & validity checks."""
+def decode_for_inspection(ffmpeg: str, src: Path, inspect_sr: int = 16000, timeout_s: float = 300.0) -> tuple[array.array, int]:
+    """Decode any audio file safely to mono 16-bit PCM array.array('h') in temp for silence & validity checks."""
     with tempfile.TemporaryDirectory() as tmp:
         tmp_wav = Path(tmp) / "inspect.wav"
-        res = subprocess.run(
+        res = run_cmd_with_timeout(
             [ffmpeg, "-y", "-hide_banner", "-v", "error", "-i", str(src), "-vn", "-ar", str(inspect_sr), "-ac", "1", "-c:a", "pcm_s16le", str(tmp_wav)],
-            capture_output=True, text=True,
+            timeout_s=timeout_s,
         )
         if res.returncode != 0 or not tmp_wav.exists() or tmp_wav.stat().st_size == 0:
             raise RuntimeError(f"Audio decode failed for {src}: {res.stderr.strip()}")
@@ -81,7 +120,10 @@ def decode_for_inspection(ffmpeg: str, src: Path, inspect_sr: int = 16000) -> tu
             if n == 0 or sr <= 0 or sw != 2:
                 raise ValueError(f"Empty or unreadable decoded audio in {src} (n={n}, sr={sr}, sw={sw})")
             raw = w.readframes(n)
-    samples = list(struct.unpack(f"<{n}h", raw))
+    samples = array.array("h")
+    samples.frombytes(raw)
+    if sys.byteorder != "little":
+        samples.byteswap()
     return samples, sr
 
 
@@ -95,14 +137,15 @@ def cap_internal_pauses_wav(
     channels: int,
     silence_db: float,
     max_pause_s: float,
+    timeout_s: float = 300.0,
 ) -> dict[str, Any]:
     """Cap internal silence gaps longer than max_pause_s with breath-safety padding and 14ms crossfades (stdlib only)."""
     with tempfile.TemporaryDirectory() as tmp:
         raw_wav = Path(tmp) / "seg.wav"
-        res = subprocess.run(
+        res = run_cmd_with_timeout(
             [ffmpeg, "-y", "-hide_banner", "-v", "error", "-ss", f"{ss:.4f}", "-to", f"{to_t:.4f}", "-i", str(src),
              "-vn", "-ar", str(sr), "-ac", str(channels), "-c:a", "pcm_s16le", str(raw_wav)],
-            capture_output=True, text=True,
+            timeout_s=timeout_s,
         )
         if res.returncode != 0 or not raw_wav.exists():
             raise RuntimeError(f"Failed to decode clip for pause capping: {res.stderr.strip()}")
@@ -206,12 +249,12 @@ def cap_internal_pauses_wav(
     }
 
 
-def probe_source_audio(ffprobe: str, src: Path) -> dict:
-    res = subprocess.run(
+def probe_source_audio(ffprobe: str, src: Path, timeout_s: float = 300.0) -> dict:
+    res = run_cmd_with_timeout(
         [ffprobe, "-v", "error", "-select_streams", "a:0",
          "-show_entries", "stream=codec_name,sample_rate,channels,bits_per_sample",
          "-show_entries", "format=duration", "-of", "json", str(src)],
-        capture_output=True, text=True,
+        timeout_s=timeout_s,
     )
     if res.returncode != 0:
         raise RuntimeError(f"ffprobe failed for {src}: {res.stderr.strip()}")
@@ -232,7 +275,7 @@ def probe_source_audio(ffprobe: str, src: Path) -> dict:
     }
 
 
-def analyze_activity(samples: list[int], sr: int, silence_db: float) -> tuple[bool, float, float, float]:
+def analyze_activity(samples: Any, sr: int, silence_db: float) -> tuple[bool, float, float, float]:
     total = len(samples) / sr
     if not samples:
         return True, 0.0, 0.0, total
@@ -277,6 +320,7 @@ def measure_loudnorm(
     target_i: float,
     target_tp: float,
     pre_filter: str | None = None,
+    timeout_s: float = 300.0,
 ) -> dict[str, Any]:
     cmd = [ffmpeg, "-hide_banner"]
     if ss is not None:
@@ -287,44 +331,121 @@ def measure_loudnorm(
     if pre_filter:
         af = f"{pre_filter},{af}"
     cmd += ["-i", str(src), "-af", af, "-f", "null", "-"]
-    res = subprocess.run(cmd, capture_output=True, text=True)
+    res = run_cmd_with_timeout(cmd, timeout_s=timeout_s)
     if res.returncode != 0:
         raise RuntimeError(f"ffmpeg loudnorm measurement exited {res.returncode} for {src}: {res.stderr.strip()}")
     return parse_loudnorm_json(res.stderr, src)
 
 
+def compute_active_rms_and_peak_dbfs(samples: Any, sr: int, start_s: float, end_s: float) -> tuple[float, float]:
+    i0 = max(0, int(round(start_s * sr)))
+    i1 = min(len(samples), max(i0 + 1, int(round(end_s * sr))))
+    sub = samples[i0:i1]
+    if not sub:
+        return -96.0, -96.0
+    peak_i = max(abs(min(sub)), abs(max(sub)))
+    sq = 0.0
+    for x in sub:
+        sq += x * x
+    rms = math.sqrt(sq / len(sub)) / 32768.0
+    peak = peak_i / 32768.0
+    return 20.0 * math.log10(max(rms, 1e-9)), 20.0 * math.log10(max(peak, 1e-9))
+
+
 def apply_micro_fades_and_stats(path: Path, fade_in_s: float = 0.012, fade_out_s: float = 0.04) -> dict:
+    """Apply sample-exact linear head/tail micro-fades and compute peak/RMS/clipping using low-memory array.array('h')."""
     with wave.open(str(path), "rb") as w:
         params = w.getparams()
-        raw = w.readframes(params.nframes)
-    ch = params.nchannels
-    s = list(struct.unpack(f"<{params.nframes * ch}h", raw))
-    fi_frames = min(int(fade_in_s * params.framerate), params.nframes)
-    fo_frames = min(int(fade_out_s * params.framerate), params.nframes)
-    for f in range(fi_frames):
-        gain = f / max(1, fi_frames)
-        for c in range(ch):
-            s[f * ch + c] = int(s[f * ch + c] * gain)
-    for f in range(fo_frames):
-        frame_idx = params.nframes - 1 - f
-        gain = f / max(1, fo_frames)
-        for c in range(ch):
-            s[frame_idx * ch + c] = int(s[frame_idx * ch + c] * gain)
+        ch = params.nchannels
+        n_frames = params.nframes
+        sr = params.framerate
+        fi_frames = min(int(fade_in_s * sr), n_frames)
+        fo_frames = min(int(fade_out_s * sr), n_frames)
 
-    with wave.open(str(path), "wb") as out:
-        out.setparams(params)
-        out.writeframes(struct.pack(f"<{len(s)}h", *s))
+        # Stream in 65536-frame chunks (~256 KB per stereo chunk) to avoid huge Python object allocations
+        chunk_frames = 65536
+        fd, tmp_name = tempfile.mkstemp(prefix=".fade_", suffix=".wav", dir=str(path.parent))
+        os.close(fd)
+        tmp_path = Path(tmp_name)
 
-    peak = max((abs(x) for x in s), default=0) / 32768.0
-    rms = math.sqrt(sum(x * x for x in s) / max(1, len(s))) / 32768.0
-    clipped = sum(1 for x in s if abs(x) >= 32767)
+        max_abs = 0
+        sq_sum = 0.0
+        total_samples = 0
+        clipped = 0
+        frame_cursor = 0
+        try:
+            with wave.open(str(tmp_path), "wb") as out:
+                out.setparams(params)
+                while frame_cursor < n_frames:
+                    to_read = min(chunk_frames, n_frames - frame_cursor)
+                    raw = w.readframes(to_read)
+                    arr = array.array("h")
+                    arr.frombytes(raw)
+                    if sys.byteorder != "little":
+                        arr.byteswap()
+
+                    actual_frames = len(arr) // ch
+                    # Head fade-in region overlap
+                    if frame_cursor < fi_frames:
+                        end_fi = min(actual_frames, fi_frames - frame_cursor)
+                        for lf in range(end_fi):
+                            g = (frame_cursor + lf) / max(1, fi_frames)
+                            base = lf * ch
+                            for c in range(ch):
+                                arr[base + c] = int(arr[base + c] * g)
+                    # Tail fade-out region overlap
+                    fo_start = n_frames - fo_frames
+                    if frame_cursor + actual_frames > fo_start:
+                        start_fo = max(0, fo_start - frame_cursor)
+                        for lf in range(start_fo, actual_frames):
+                            dist_from_end = (n_frames - 1) - (frame_cursor + lf)
+                            g = dist_from_end / max(1, fo_frames)
+                            base = lf * ch
+                            for c in range(ch):
+                                arr[base + c] = int(arr[base + c] * g)
+
+                    if arr:
+                        lo, hi = min(arr), max(arr)
+                        c_max = max(abs(lo), abs(hi))
+                        if c_max > max_abs:
+                            max_abs = c_max
+                        if c_max >= 32767:
+                            clipped += sum(1 for x in arr if abs(x) >= 32767)
+                        sq_sum += sum(x * x for x in arr)
+                        total_samples += len(arr)
+
+                    if sys.byteorder != "little":
+                        arr.byteswap()
+                    out.writeframes(arr.tobytes())
+                    frame_cursor += actual_frames
+        except Exception:
+            tmp_path.unlink(missing_ok=True)
+            raise
+
+    os.replace(tmp_path, path)
+    peak = max_abs / 32768.0
+    rms = math.sqrt(sq_sum / max(1, total_samples)) / 32768.0
     return {
-        "duration_s": round(params.nframes / params.framerate, 3),
-        "sample_rate": params.framerate,
+        "duration_s": round(n_frames / sr, 3),
+        "sample_rate": sr,
         "channels": ch,
         "peak_dbfs": round(20 * math.log10(max(peak, 1e-9)), 2),
+        "sample_peak_dbfs": round(20 * math.log10(max(peak, 1e-9)), 2),
         "rms_dbfs": round(20 * math.log10(max(rms, 1e-9)), 2),
         "clipped_samples": clipped,
+    }
+
+
+def measure_dc_offset_pcm(samples: Any) -> dict[str, Any]:
+    """Measure normalized DC offset in streaming-decoded mono 16-bit PCM."""
+    if not samples:
+        return {"dc_offset_normalized": 0.0, "dc_offset_dbfs": -96.0, "dc_warning": False}
+    mean_v = (sum(samples) / len(samples)) / 32768.0
+    abs_m = abs(mean_v)
+    return {
+        "dc_offset_normalized": round(mean_v, 6),
+        "dc_offset_dbfs": round(20.0 * math.log10(max(abs_m, 1e-9)), 2),
+        "dc_warning": abs_m > 0.005,
     }
 
 
@@ -345,13 +466,32 @@ def main() -> int:
     parser.add_argument("--max-internal-pause", type=float, default=None, help="Optional max internal silence ceiling in seconds (e.g. 0.28); breath-safe pure Python PCM")
     parser.add_argument("--tempo", type=float, default=None, help="Optional formant-preserving librubberband tempo multiplier in [0.85, 1.25] (requires full FFmpeg)")
     parser.add_argument("--lufs-tolerance", type=float, default=1.5, help="Allowed |achieved_lufs - target| tolerance in LU (default 1.5)")
+    parser.add_argument("--profile", choices=["general_web_video", "dialogue_explainer", "social_media", "broadcast_ebu_r128", "music_led", "custom"], default=None, help="Optional named mastering profile (sets default LUFS/TP/tolerance when explicit flags are omitted)")
+    parser.add_argument("--skip-if-normalized", action="store_true", help="Skip re-normalizing clips already within target LUFS +/- tolerance and true-peak ceiling (prevents compounding degradation)")
     parser.add_argument("--overwrite", action="store_true", help="Allow overwriting pre-existing output files (not input files)")
     parser.add_argument("--allow-silent", action="store_true", help="Skip silent inputs with structured warning instead of failing")
+    parser.add_argument("--timeout", type=float, default=300.0, help="Per-subprocess execution deadline in seconds (default 300; 0 requires --allow-no-timeout)")
+    parser.add_argument("--allow-no-timeout", action="store_true", help="Explicitly authorize disabling subprocess deadlines when --timeout 0 is set")
     args = parser.parse_args()
 
-    for label, v in [("target-lufs", args.target_lufs), ("target-tp", args.target_tp), ("silence-db", args.silence_db), ("pad-head", args.pad_head), ("pad-tail", args.pad_tail)]:
+    if args.profile and args.profile != "custom":
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+        from video_skills.audio_profiles import MASTERING_PROFILES
+        prof = MASTERING_PROFILES[args.profile]
+        if "--target-lufs" not in sys.argv and not any(a.startswith("--target-lufs=") for a in sys.argv):
+            args.target_lufs = prof.target_lufs
+        if "--target-tp" not in sys.argv and not any(a.startswith("--target-tp=") for a in sys.argv):
+            args.target_tp = prof.target_tp_dbtp
+        if "--lufs-tolerance" not in sys.argv and not any(a.startswith("--lufs-tolerance=") for a in sys.argv):
+            args.lufs_tolerance = prof.tolerance_lu
+
+    for label, v in [("target-lufs", args.target_lufs), ("target-tp", args.target_tp), ("silence-db", args.silence_db), ("pad-head", args.pad_head), ("pad-tail", args.pad_tail), ("timeout", args.timeout)]:
         if not math.isfinite(v):
             return fail("INVALID_ARGUMENT", f"--{label} must be finite, got {v}")
+    if args.timeout < 0:
+        return fail("INVALID_ARGUMENT", f"--timeout must be >= 0, got {args.timeout}")
+    if args.timeout == 0 and not args.allow_no_timeout:
+        return fail("INVALID_ARGUMENT", "Disabling subprocess timeouts (--timeout 0) requires explicit --allow-no-timeout.")
     if args.max_internal_pause is not None and (not math.isfinite(args.max_internal_pause) or args.max_internal_pause < 0.08):
         return fail("INVALID_ARGUMENT", f"--max-internal-pause must be finite and >= 0.08s, got {args.max_internal_pause}")
     if args.tempo is not None and (not math.isfinite(args.tempo) or args.tempo < 0.85 or args.tempo > 1.25):
@@ -386,7 +526,11 @@ def main() -> int:
 
     pre_filter: str | None = None
     if args.tempo is not None and abs(args.tempo - 1.0) > 1e-4:
-        if not ffmpeg_has_filter(ffmpeg, "rubberband"):
+        try:
+            has_rb = ffmpeg_has_filter(ffmpeg, "rubberband", timeout_s=args.timeout)
+        except TimeoutError as exc:
+            return fail("SUBPROCESS_TIMEOUT", str(exc))
+        if not has_rb:
             return fail(
                 "MISSING_FILTER",
                 "FFmpeg binary lacks 'rubberband' filter required for formant-preserving --tempo adjustment. "
@@ -394,6 +538,12 @@ def main() -> int:
                 {"ffmpeg": ffmpeg},
             )
         pre_filter = f"rubberband=tempo={args.tempo:.4f}:pitch=1.0:formant=preserved:transients=crisp:pitchq=quality:window=standard"
+
+    has_highpass = False
+    try:
+        has_highpass = ffmpeg_has_filter(ffmpeg, "highpass", timeout_s=args.timeout)
+    except Exception:
+        has_highpass = False
 
     args.output_dir.mkdir(parents=True, exist_ok=True)
     if args.backup_dir:
@@ -417,9 +567,12 @@ def main() -> int:
                 shutil.copy2(src, bkp)
 
         try:
-            meta = probe_source_audio(ffprobe, src)
-            samples, inspect_sr = decode_for_inspection(ffmpeg, src)
+            meta = probe_source_audio(ffprobe, src, timeout_s=args.timeout)
+            samples, inspect_sr = decode_for_inspection(ffmpeg, src, timeout_s=args.timeout)
             is_silent, first, last, raw_dur = analyze_activity(samples, inspect_sr, args.silence_db)
+            dc_info = measure_dc_offset_pcm(samples)
+        except TimeoutError as exc:
+            return fail("SUBPROCESS_TIMEOUT", str(exc), {"file": str(src)})
         except Exception as exc:
             return fail("CORRUPT_OR_UNREADABLE_AUDIO", str(exc), {"file": str(src)})
 
@@ -435,6 +588,7 @@ def main() -> int:
         to_t = min(raw_dur, last + args.pad_tail)
 
         pause_info: dict[str, Any] | None = None
+        short_clip_fallback = False
         try:
             with tempfile.TemporaryDirectory() as work_tmp:
                 work_src = src
@@ -444,51 +598,158 @@ def main() -> int:
                 if args.max_internal_pause is not None:
                     capped_wav = Path(work_tmp) / "capped.wav"
                     pause_info = cap_internal_pauses_wav(
-                        ffmpeg, src, capped_wav, ss, to_t, args.sample_rate, out_ch_int, args.silence_db, args.max_internal_pause
+                        ffmpeg, src, capped_wav, ss, to_t, args.sample_rate, out_ch_int, args.silence_db, args.max_internal_pause, timeout_s=args.timeout
                     )
                     work_src = capped_wav
                     work_ss = None
                     work_to = None
 
-                pass1 = measure_loudnorm(ffmpeg, work_src, work_ss, work_to, args.target_lufs, args.target_tp, pre_filter=pre_filter)
-                ln_flt = (
-                    f"loudnorm=I={args.target_lufs}:TP={args.target_tp}:LRA=11:linear=true:"
-                    f"measured_I={pass1['input_i']}:measured_TP={pass1['input_tp']}:"
-                    f"measured_LRA={pass1['input_lra']}:measured_thresh={pass1['input_thresh']}:"
-                    f"offset={pass1['target_offset']}:print_format=json"
+                # F-027: Never bypass explicitly requested pause capping, tempo adjustment, or DC correction!
+                src_pre_filter = None
+                if dc_info.get("dc_warning"):
+                    if has_highpass:
+                        # Gentle 1-pole 20 Hz highpass DC blocker (when FFmpeg build provides `highpass`)
+                        src_pre_filter = "highpass=f=20:poles=1"
+                        dc_info["dc_correction"] = "highpass_20hz_1pole"
+                    else:
+                        # Stripped FFmpeg builds (e.g. @remotion/compositor) omit `highpass`; warn honestly without crashing.
+                        dc_info["dc_correction"] = "unavailable_missing_highpass_filter"
+
+                # F-032: Decouple `librubberband` time-stretching from `loudnorm` (192 kHz internal buffering)
+                # via a single-threaded intermediate PCM WAV to avoid FFmpeg 7.1 Linux filtergraph stalls/contention.
+                if pre_filter is not None:
+                    stretched_wav = Path(work_tmp) / "pre_stretched.wav"
+                    rb_filter = f"{src_pre_filter},{pre_filter}" if src_pre_filter else pre_filter
+                    rb_cmd = [ffmpeg, "-y", "-hide_banner", "-v", "error", "-filter_threads", "1"]
+                    if work_ss is not None:
+                        rb_cmd += ["-ss", f"{work_ss:.4f}"]
+                    if work_to is not None:
+                        rb_cmd += ["-to", f"{work_to:.4f}"]
+                    rb_cmd += [
+                        "-i", str(work_src), "-vn", "-af", rb_filter,
+                        "-ar", str(args.sample_rate), "-ac", out_ch, "-c:a", "pcm_s16le", str(stretched_wav),
+                    ]
+                    rb_res = run_cmd_with_timeout(rb_cmd, timeout_s=args.timeout)
+                    if rb_res.returncode != 0 or not stretched_wav.exists() or stretched_wav.stat().st_size == 0:
+                        raise RuntimeError(f"rubberband pre-stretch failed: {rb_res.stderr.strip()}")
+                    work_src = stretched_wav
+                    work_ss = None
+                    work_to = None
+                    src_pre_filter = None
+
+                pass1: dict[str, Any] | None = None
+                try:
+                    pass1 = measure_loudnorm(ffmpeg, work_src, work_ss, work_to, args.target_lufs, args.target_tp, pre_filter=src_pre_filter, timeout_s=args.timeout)
+                except ValueError as ln_exc:
+                    # ITU-R BS.1770 integrated gating uses 400ms blocks; valid short speech (< ~0.55s) yields -inf.
+                    if "Non-finite loudnorm metric" in str(ln_exc) and (to_t - ss) < 0.85:
+                        short_clip_fallback = True
+                    else:
+                        raise
+
+                has_other_requested_ops = (
+                    (args.max_internal_pause is not None and (pause_info or {}).get("pauses_capped", 0) > 0)
+                    or (args.tempo is not None and abs(args.tempo - 1.0) > 1e-4)
+                    or (bool(dc_info.get("dc_warning")) and has_highpass)
                 )
-                full_flt = f"{pre_filter},{ln_flt}" if pre_filter else ln_flt
+                can_passthrough_wav = (
+                    src.suffix.lower() == ".wav"
+                    and meta.get("channels") == out_ch_int
+                    and meta.get("sample_rate") == args.sample_rate
+                    and ss <= 0.001
+                    and to_t >= raw_dur - 0.02
+                )
+                if (
+                    args.skip_if_normalized
+                    and can_passthrough_wav
+                    and not has_other_requested_ops
+                    and pass1 is not None
+                    and abs(float(pass1["input_i"]) - args.target_lufs) <= args.lufs_tolerance
+                    and float(pass1["input_tp"]) <= args.target_tp
+                ):
+                    shutil.copy2(src, dst)
+                    results.append({
+                        "file": src.name,
+                        "output": dst.name,
+                        "status": "skipped_already_within_target",
+                        "normalization_mode": "passthrough_idempotent",
+                        "standards_compliant_lufs": False,
+                        "raw_duration_s": round(raw_dur, 3),
+                        "speech_window_s": [round(first, 3), round(last, 3)],
+                        "raw_lufs": round(float(pass1["input_i"]), 2),
+                        "out_lufs": round(float(pass1["input_i"]), 2),
+                        "out_tp_dbtp": round(float(pass1["input_tp"]), 2),
+                        "dc_offset": dc_info,
+                        "note": "Input already met target LUFS +/- tolerance and true-peak ceiling; copied untouched to prevent compounding processing.",
+                    })
+                    continue
 
                 fd, tmp_name = tempfile.mkstemp(prefix=".norm_", suffix=".wav", dir=str(args.output_dir))
                 os.close(fd)
                 tmp_path = Path(tmp_name)
                 try:
-                    cmd = [ffmpeg, "-y", "-hide_banner"]
-                    if work_ss is not None:
-                        cmd += ["-ss", f"{work_ss:.4f}"]
-                    if work_to is not None:
-                        cmd += ["-to", f"{work_to:.4f}"]
-                    cmd += ["-i", str(work_src), "-af", full_flt, "-ar", str(args.sample_rate), "-ac", out_ch, "-c:a", "pcm_s16le", str(tmp_path)]
-                    p2 = subprocess.run(cmd, capture_output=True, text=True)
-                    if p2.returncode != 0:
-                        raise RuntimeError(f"Pass-2 encode failed: {p2.stderr.strip()}")
-                    pass2_stats = parse_loudnorm_json(p2.stderr, tmp_path)
-                    post = apply_micro_fades_and_stats(tmp_path)
-                    verify_ln = measure_loudnorm(ffmpeg, tmp_path, 0.0, max(0.1, post["duration_s"] + 1.0), args.target_lufs, args.target_tp)
-
-                    achieved_lufs = float(verify_ln["input_i"])
-                    achieved_tp = float(verify_ln["input_tp"])
-                    if abs(achieved_lufs - args.target_lufs) > args.lufs_tolerance:
-                        raise RuntimeError(
-                            f"Achieved loudness {achieved_lufs} LUFS deviates from target {args.target_lufs} LUFS beyond tolerance ({args.lufs_tolerance} LU)."
+                    if short_clip_fallback:
+                        active_rms_db, active_peak_db = compute_active_rms_and_peak_dbfs(samples, inspect_sr, first, last)
+                        desired_gain = args.target_lufs - active_rms_db
+                        max_safe_gain = args.target_tp - active_peak_db
+                        gain_db = min(desired_gain, max_safe_gain)
+                        vol_flt = f"volume={gain_db:.4f}dB"
+                        full_flt = f"{src_pre_filter},{vol_flt}" if src_pre_filter else vol_flt
+                        cmd = [ffmpeg, "-y", "-hide_banner"]
+                        if work_ss is not None:
+                            cmd += ["-ss", f"{work_ss:.4f}"]
+                        if work_to is not None:
+                            cmd += ["-to", f"{work_to:.4f}"]
+                        cmd += ["-i", str(work_src), "-af", full_flt, "-ar", str(args.sample_rate), "-ac", out_ch, "-c:a", "pcm_s16le", str(tmp_path)]
+                        p2 = run_cmd_with_timeout(cmd, timeout_s=args.timeout)
+                        if p2.returncode != 0:
+                            raise RuntimeError(f"Short-clip fallback encode failed: {p2.stderr.strip()}")
+                        post = apply_micro_fades_and_stats(tmp_path)
+                        if post["peak_dbfs"] > args.target_tp + 0.35:
+                            raise RuntimeError(f"Short-clip fallback peak {post['peak_dbfs']} dBFS exceeds ceiling {args.target_tp} dBTP.")
+                        raw_lufs_val = None
+                        achieved_lufs = None
+                        achieved_tp = None
+                        norm_mode = "short_clip_rms_fallback"
+                    else:
+                        assert pass1 is not None
+                        ln_flt = (
+                            f"loudnorm=I={args.target_lufs}:TP={args.target_tp}:LRA=11:linear=true:"
+                            f"measured_I={pass1['input_i']}:measured_TP={pass1['input_tp']}:"
+                            f"measured_LRA={pass1['input_lra']}:measured_thresh={pass1['input_thresh']}:"
+                            f"offset={pass1['target_offset']}:print_format=json"
                         )
-                    if achieved_tp > args.target_tp + 0.3:
-                        raise RuntimeError(f"Achieved true peak {achieved_tp} dBTP exceeds ceiling {args.target_tp} dBTP.")
+                        full_flt = f"{src_pre_filter},{ln_flt}" if src_pre_filter else ln_flt
+                        cmd = [ffmpeg, "-y", "-hide_banner"]
+                        if work_ss is not None:
+                            cmd += ["-ss", f"{work_ss:.4f}"]
+                        if work_to is not None:
+                            cmd += ["-to", f"{work_to:.4f}"]
+                        cmd += ["-i", str(work_src), "-af", full_flt, "-ar", str(args.sample_rate), "-ac", out_ch, "-c:a", "pcm_s16le", str(tmp_path)]
+                        p2 = run_cmd_with_timeout(cmd, timeout_s=args.timeout)
+                        if p2.returncode != 0:
+                            raise RuntimeError(f"Pass-2 encode failed: {p2.stderr.strip()}")
+                        pass2_stats = parse_loudnorm_json(p2.stderr, tmp_path)
+                        post = apply_micro_fades_and_stats(tmp_path)
+                        verify_ln = measure_loudnorm(ffmpeg, tmp_path, 0.0, max(0.1, post["duration_s"] + 1.0), args.target_lufs, args.target_tp, timeout_s=args.timeout)
+
+                        achieved_lufs = float(verify_ln["input_i"])
+                        achieved_tp = float(verify_ln["input_tp"])
+                        if abs(achieved_lufs - args.target_lufs) > args.lufs_tolerance:
+                            raise RuntimeError(
+                                f"Achieved loudness {achieved_lufs} LUFS deviates from target {args.target_lufs} LUFS beyond tolerance ({args.lufs_tolerance} LU)."
+                            )
+                        if achieved_tp > args.target_tp + 0.3:
+                            raise RuntimeError(f"Achieved true peak {achieved_tp} dBTP exceeds ceiling {args.target_tp} dBTP.")
+                        raw_lufs_val = round(float(pass1["input_i"]), 2)
+                        norm_mode = pass2_stats.get("normalization_type", "unknown")
 
                     os.replace(tmp_path, dst)
                 except Exception:
                     tmp_path.unlink(missing_ok=True)
                     raise
+        except TimeoutError as exc:
+            return fail("SUBPROCESS_TIMEOUT", str(exc), {"file": str(src)})
         except Exception as exc:
             return fail("NORMALIZATION_FAILED", str(exc), {"file": str(src)})
 
@@ -496,14 +757,25 @@ def main() -> int:
             "file": src.name,
             "output": dst.name,
             "status": "normalized",
-            "normalization_mode": pass2_stats.get("normalization_type", "unknown"),
+            "profile": args.profile or "custom",
+            "normalization_mode": norm_mode,
+            "measurement_method": "short_clip_rms_fallback" if short_clip_fallback else f"itu_r_bs1770_two_pass_{norm_mode}",
+            "standards_compliant_lufs": not short_clip_fallback,
+            "intelligibility_note": "Measured loudness and peak do NOT prove speech intelligibility or perceived sound quality.",
             "raw_duration_s": round(raw_dur, 3),
             "speech_window_s": [round(first, 3), round(last, 3)],
-            "raw_lufs": round(float(pass1["input_i"]), 2),
-            "out_lufs": round(achieved_lufs, 2),
-            "out_tp_dbtp": round(achieved_tp, 2),
+            "raw_lufs": raw_lufs_val,
+            "out_lufs": round(achieved_lufs, 2) if achieved_lufs is not None else None,
+            "out_tp_dbtp": round(achieved_tp, 2) if achieved_tp is not None else None,
+            "dc_offset": dc_info,
             **post,
         }
+        if short_clip_fallback:
+            item["lufs_measurement_status"] = "unavailable_short_clip_rms_fallback"
+            item["short_clip_note"] = (
+                "Active speech is shorter than ITU-R BS.1770 400ms gating window; normalized via peak-safe RMS gain fallback. "
+                "Does NOT claim EBU R128 / ITU-R BS.1770 integrated LUFS compliance (see rms_dbfs and peak_dbfs)."
+            )
         if pause_info is not None:
             item["pause_capping"] = pause_info
         timing_changed = (args.tempo is not None and abs(args.tempo - 1.0) > 1e-4) or (

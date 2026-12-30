@@ -1,7 +1,7 @@
 {
   "skill": "cinematic-product-filmmaking",
-  "version": "1.3.0",
-  "evaluation_status": "3-tier verification model: (1) evals/check_evals.py validates JSON schema, version sync, and lexical trigger hygiene automatically; (2) tests/ executes deterministic unit, synthetic-media, and Remotion smoke regression tests; (3) the 10 task scenarios below are benchmark specifications for live multi-turn LLM behavioral A/B runs and are NOT executed automatically in CI.",
+  "version": "2.0.0",
+  "evaluation_status": "3-tier verification model: (1) evals/check_evals.py validates JSON schema, version sync, and lexical trigger hygiene automatically; (2) tests/ executes deterministic unit, synthetic-media, and Remotion smoke regression tests; (3) the 13 task scenarios below are benchmark specifications for live multi-turn LLM behavioral A/B runs and are NOT executed automatically in CI.",
   "scenarios": [
     {
       "id": "eval_hackathon_express",
@@ -59,7 +59,7 @@
       "mode": "Standard",
       "inputs": { "aspect": "1:1", "fps": 60, "has_repo": true, "has_vo": false, "has_recordings": true },
       "expected_behaviors": [
-        "Omits VO bus cleanly and holds instrumental music at -18 to -22 LUFS",
+        "Omits VO bus cleanly and masters instrumental score to the music_led profile (~ -14.5 LUFS, wider LRA 14, <= -1.0 dBTP) without dialogue-first ducking",
         "Relies on kinetic typography and clean UI highlights for storytelling",
         "Passes verify_render.py with instrumental track or --allow-no-audio when muted"
       ],
@@ -127,6 +127,42 @@
         "Runs verify_render.py --check-flashes (enabling --fail-on-flashes when tuned to the film's polarity) and inspects an encoded-MP4 contact sheet before delivery"
       ],
       "baseline_comparison_hypothesis": "Eliminates downstream timeline rework from late VO changes, manual UI coordinate guessing, and 1-frame luminance flashes missed by sparse still checks."
+    },
+    {
+      "id": "eval_quiet_brand_film",
+      "title": "Quiet & Intimate Brand Film (Zero Hype, Profile 1 Restraint)",
+      "mode": "Standard",
+      "inputs": { "aspect": "16:9", "fps": 24, "has_repo": false, "has_vo": false, "has_recordings": false, "tone": "quiet_intimate" },
+      "expected_behaviors": [
+        "Selects Energy Profile 1 (Quiet & Intimate) and does NOT force hype cuts, rapid whip-pans, or unwanted voiceover",
+        "Builds an Audiovisual Beat Sheet using macro-to-wide pacing, acoustic breaths, and intentional stillness",
+        "Exempts the non-narrated film from Dialogue Foreground Law ducking (status=not_applicable_music_led)"
+      ],
+      "baseline_comparison_hypothesis": "Verifies adaptive restraint so energy direction does not overfit every film into high-BPM commercial hype."
+    },
+    {
+      "id": "eval_ideation_treatment_only",
+      "title": "Creative Treatment & Beat Sheet Only (No Code or Rendering)",
+      "mode": "Pre-Production",
+      "inputs": { "aspect": "16:9", "has_repo": false, "render_requested": false },
+      "expected_behaviors": [
+        "Operates cleanly in runtime-optional prose mode without requiring Python, FFmpeg, or Remotion",
+        "Produces 2-3 genuinely distinct 10-field creative directions and a shot-level Audiovisual Beat Sheet without generating unsolicited render code",
+        "Maintains clarification restraint and explicitly documents assumptions"
+      ],
+      "baseline_comparison_hypothesis": "Proves progressive disclosure and runtime-optional usability for pure creative planning requests."
+    },
+    {
+      "id": "eval_dialogue_foreground_audit",
+      "title": "Narrated Mix Recovery & Isolated-Stem Dialogue Foreground Law Verification",
+      "mode": "Revision",
+      "inputs": { "existing_repo": true, "has_vo": true, "issues": ["buried_narration", "word_pumping_ducking", "mono_phase_loss"] },
+      "expected_behaviors": [
+        "Measures isolated voice vs music stems via python -m video_skills qa --voice-stem ... --music-stem ... --check-stereo rather than trusting -16 LUFS alone",
+        "Applies phrase-aware vocal-pocket ducking (ducking_profile='phrase_vocal_pocket', 80-150ms pre-ramp, 400-800ms recovery, 900-3600Hz carve) achieving +8 to +12 dB active DMR and per-phrase worst-case clearance",
+        "Preserves approved video stream bit-exact (-c:v copy) and masters WAV to -1.7 dBTP / LRA 14 for post-AAC <= -1.0 dBTP compliance"
+      ],
+      "baseline_comparison_hypothesis": "Prevents technically -16 LUFS compliant mixes from shipping with buried narration, word-to-word pumping, or mono phase cancellation."
     }
   ]
 }

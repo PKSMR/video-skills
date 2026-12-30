@@ -1,0 +1,220 @@
+{
+  "schema_version": "2.0",
+  "project_id": "wp02_demo_a_software_launch",
+  "title": "TraceGrid — Authentic Software Product Launch (WP02 Demo A)",
+  "revision": 1,
+  "brief": {
+    "audience": "Senior backend and distributed-systems engineers",
+    "genre": "Software Product Launch (Demo-Led)",
+    "workflow_driver": "live_demo_led",
+    "target_duration_s": 45,
+    "authoring_note": "WP02 implementation-agent demonstration (not an independent blind benchmark run)."
+  },
+  "delivery": {
+    "width": 1920,
+    "height": 1080,
+    "fps": {
+      "num": 30,
+      "den": 1
+    },
+    "audio_sample_rate": 48000,
+    "color_space": "bt709",
+    "max_duration": {
+      "num": 45,
+      "den": 1
+    }
+  },
+  "creative_direction": {
+    "narrative_structure": "demonstration_led_with_problem_solution",
+    "visual_metaphor": "Vernier oscilloscope lock into live p99 span",
+    "polarity": "light_ui_macro_with_obsidian_terminal_proof",
+    "sound_architecture": "narration_first_gate_with_vocal_pocket_ducking"
+  },
+  "creative_memory": {
+    "approved_visual_direction": {
+      "polarity": "authentic_light_ui",
+      "no_fake_camera_wobble": true
+    },
+    "user_preferences": [
+      {
+        "note": "Show median tie honestly alongside p99 win",
+        "scope": "current_project",
+        "overridable_by_brief": true
+      }
+    ],
+    "rejected_concepts": [
+      {
+        "summary": "Dark neon cyberpunk cluster animation",
+        "reason_rejected": "Contradicts real light-mode product UI and engineering credibility"
+      }
+    ],
+    "narrative_decisions": [
+      "Lead with honest median tie + p99 spike before live UI micro-crop"
+    ],
+    "typography_and_color": {},
+    "feedback_history": [],
+    "open_creative_questions": [],
+    "revision_rationale": []
+  },
+  "assets": [
+    {
+      "asset_id": "ui_capture_tracegrid",
+      "path": "assets/tracegrid_ui_placeholder.mp4",
+      "sha256": "c7468b2735d7cd336cd887e0a3145762ee24dcd19d9b08b0698bf2310fa6426c",
+      "kind": "video",
+      "trust_level": "user_local",
+      "timing_mode": "cfr",
+      "source_coordinates": {
+        "width": 1920,
+        "height": 1080,
+        "rotation_deg": 0,
+        "fit_mode": "contain"
+      },
+      "provenance": {
+        "source_kind": "recorded",
+        "asset_license": "MIT",
+        "data_status": "real",
+        "attribution_required": false,
+        "attribution_text": "",
+        "software_license": "",
+        "model_weight_license": "",
+        "output_rights_note": "",
+        "c2pa_conformance": false
+      },
+      "untrusted_metadata": {}
+    }
+  ],
+  "scenes": [
+    {
+      "scene_id": "s01_hook",
+      "title": "Honest Median Tie & p99 Spike",
+      "duration": {
+        "num": 21,
+        "den": 2
+      },
+      "transition_out_overlap": {
+        "num": 1,
+        "den": 2
+      },
+      "transition_kind": "cut",
+      "asset_ids": [],
+      "audio_asset_ids": [],
+      "caption_asset_ids": [],
+      "font_asset_ids": [],
+      "code_paths": [],
+      "claim_ids": [
+        "claim_p99_honest"
+      ],
+      "source_coordinates": null,
+      "output_coordinates": null,
+      "scene_config": {}
+    },
+    {
+      "scene_id": "s02_live_trace",
+      "title": "Live UI Micro-Crop Proof",
+      "duration": {
+        "num": 31,
+        "den": 2
+      },
+      "transition_out_overlap": {
+        "num": 1,
+        "den": 2
+      },
+      "transition_kind": "optical_wipe",
+      "asset_ids": [
+        "ui_capture_tracegrid"
+      ],
+      "audio_asset_ids": [],
+      "caption_asset_ids": [],
+      "font_asset_ids": [],
+      "code_paths": [],
+      "claim_ids": [],
+      "source_coordinates": {
+        "width": 1920,
+        "height": 1080,
+        "rotation_deg": 0,
+        "fit_mode": "contain"
+      },
+      "output_coordinates": {
+        "width": 1920,
+        "height": 1080,
+        "rotation_deg": 0,
+        "fit_mode": "contain"
+      },
+      "scene_config": {}
+    },
+    {
+      "scene_id": "s03_architecture",
+      "title": "Local-First Query Pipeline",
+      "duration": {
+        "num": 25,
+        "den": 2
+      },
+      "transition_out_overlap": {
+        "num": 1,
+        "den": 2
+      },
+      "transition_kind": "cut",
+      "asset_ids": [],
+      "audio_asset_ids": [],
+      "caption_asset_ids": [],
+      "font_asset_ids": [],
+      "code_paths": [],
+      "claim_ids": [],
+      "source_coordinates": null,
+      "output_coordinates": null,
+      "scene_config": {}
+    },
+    {
+      "scene_id": "s04_close",
+      "title": "Calm Install Lockup",
+      "duration": {
+        "num": 8,
+        "den": 1
+      },
+      "transition_out_overlap": {
+        "num": 0,
+        "den": 1
+      },
+      "transition_kind": "cut",
+      "asset_ids": [],
+      "audio_asset_ids": [],
+      "caption_asset_ids": [],
+      "font_asset_ids": [],
+      "code_paths": [],
+      "claim_ids": [],
+      "source_coordinates": null,
+      "output_coordinates": null,
+      "scene_config": {}
+    }
+  ],
+  "claims": [
+    {
+      "claim_id": "claim_p99_honest",
+      "statement": "Median latency ties baseline (14.2 ms vs 14.3 ms) while p99 improves from 68 ms to 22 ms under identical local trace fixtures.",
+      "status": "approved",
+      "evidence_refs": [
+        "examples/wp02-creative-demonstrations/CONTROLLED_CREATIVE_DEMOS.md"
+      ],
+      "required_qualifier": ""
+    }
+  ],
+  "render_artifacts": [],
+  "approvals": [],
+  "revision_history": [],
+  "permissions": {
+    "allow_network": false,
+    "allow_paid_services": false,
+    "allow_model_downloads": false,
+    "allow_no_timeout": false
+  },
+  "limits": {
+    "max_json_bytes": 5242880,
+    "max_json_depth": 32,
+    "max_stdout_bytes": 16777216,
+    "default_timeout_s": 300.0,
+    "render_timeout_s": 1800.0,
+    "max_concurrency": 2
+  },
+  "extensions": {}
+}

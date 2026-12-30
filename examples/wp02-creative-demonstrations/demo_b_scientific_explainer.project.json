@@ -1,0 +1,178 @@
+{
+  "schema_version": "2.0",
+  "project_id": "wp02_demo_b_scientific_explainer",
+  "title": "AquiferBalance — Evidence-Led Scientific Explainer (WP02 Demo B)",
+  "revision": 1,
+  "brief": {
+    "audience": "Hydrology policy reviewers and water-resource researchers",
+    "genre": "Evidence-Led Scientific Explainer",
+    "workflow_driver": "discovery_abt",
+    "target_duration_s": 60,
+    "authoring_note": "WP02 implementation-agent demonstration (not an independent blind benchmark run)."
+  },
+  "delivery": {
+    "width": 1920,
+    "height": 1080,
+    "fps": {
+      "num": 24,
+      "den": 1
+    },
+    "audio_sample_rate": 48000,
+    "color_space": "bt709",
+    "max_duration": {
+      "num": 60,
+      "den": 1
+    }
+  },
+  "creative_direction": {
+    "narrative_structure": "abt_and_but_therefore_scientific",
+    "visual_metaphor": "Cross-sectional geological ledger (surface vs subterranean balance sheet)",
+    "data_integrity": "Tufte Lie Factor = 1.0, small multiples, explicit OBSERVED vs ILLUSTRATIVE badges",
+    "pacing_strategy": "Measured 3.5-6.0s comprehension holds (Mayer Coherence & Segmenting)",
+    "sound_architecture": "calm_documentary_vo_warm_sub600hz_bed_pre_reveal_silence_drop"
+  },
+  "creative_memory": {
+    "approved_visual_direction": {
+      "palette": "archival_warm_stone",
+      "zero_baseline_axes": true
+    },
+    "user_preferences": [],
+    "rejected_concepts": [
+      {
+        "summary": "Fast 2-second social-cut montage with dramatic synth risers",
+        "reason_rejected": "Destroys scientific comprehension and policy-reviewer trust"
+      }
+    ],
+    "narrative_decisions": [
+      "Explicitly tag projected recharge curves as ILLUSTRATIVE MODEL"
+    ],
+    "typography_and_color": {},
+    "feedback_history": [],
+    "open_creative_questions": [],
+    "revision_rationale": []
+  },
+  "assets": [],
+  "scenes": [
+    {
+      "scene_id": "s01_and_baseline",
+      "title": "AND — Surface Reservoir Recovery",
+      "duration": {
+        "num": 29,
+        "den": 2
+      },
+      "transition_out_overlap": {
+        "num": 1,
+        "den": 2
+      },
+      "transition_kind": "dissolve",
+      "asset_ids": [],
+      "audio_asset_ids": [],
+      "caption_asset_ids": [],
+      "font_asset_ids": [],
+      "code_paths": [],
+      "claim_ids": [
+        "claim_observed_vs_model"
+      ],
+      "source_coordinates": null,
+      "output_coordinates": null,
+      "scene_config": {}
+    },
+    {
+      "scene_id": "s02_but_deficit",
+      "title": "BUT — Silent Subterranean Decline",
+      "duration": {
+        "num": 35,
+        "den": 2
+      },
+      "transition_out_overlap": {
+        "num": 1,
+        "den": 2
+      },
+      "transition_kind": "vertical_pan_match",
+      "asset_ids": [],
+      "audio_asset_ids": [],
+      "caption_asset_ids": [],
+      "font_asset_ids": [],
+      "code_paths": [],
+      "claim_ids": [],
+      "source_coordinates": null,
+      "output_coordinates": null,
+      "scene_config": {}
+    },
+    {
+      "scene_id": "s03_therefore_method",
+      "title": "THEREFORE — Transparent Two-Source Fusion",
+      "duration": {
+        "num": 37,
+        "den": 2
+      },
+      "transition_out_overlap": {
+        "num": 1,
+        "den": 2
+      },
+      "transition_kind": "cut",
+      "asset_ids": [],
+      "audio_asset_ids": [],
+      "caption_asset_ids": [],
+      "font_asset_ids": [],
+      "code_paths": [],
+      "claim_ids": [
+        "claim_observed_vs_model"
+      ],
+      "source_coordinates": null,
+      "output_coordinates": null,
+      "scene_config": {}
+    },
+    {
+      "scene_id": "s04_limits_close",
+      "title": "Verified Limits & Open Dataset Citation",
+      "duration": {
+        "num": 11,
+        "den": 1
+      },
+      "transition_out_overlap": {
+        "num": 0,
+        "den": 1
+      },
+      "transition_kind": "cut",
+      "asset_ids": [],
+      "audio_asset_ids": [],
+      "caption_asset_ids": [],
+      "font_asset_ids": [],
+      "code_paths": [],
+      "claim_ids": [],
+      "source_coordinates": null,
+      "output_coordinates": null,
+      "scene_config": {}
+    }
+  ],
+  "claims": [
+    {
+      "claim_id": "claim_observed_vs_model",
+      "statement": "Historical gravity anomalies represent observed satellite records; future basin trajectories are explicitly labeled illustrative scenarios with uncertainty bounds.",
+      "status": "approved",
+      "evidence_refs": [
+        "examples/wp02-creative-demonstrations/CONTROLLED_CREATIVE_DEMOS.md"
+      ],
+      "required_qualifier": "OBSERVED vs ILLUSTRATIVE MODEL badges must remain visible on screen."
+    }
+  ],
+  "render_artifacts": [],
+  "approvals": [],
+  "revision_history": [],
+  "permissions": {
+    "allow_network": false,
+    "allow_paid_services": false,
+    "allow_model_downloads": false,
+    "allow_no_timeout": false
+  },
+  "limits": {
+    "max_json_bytes": 5242880,
+    "max_json_depth": 32,
+    "max_stdout_bytes": 16777216,
+    "default_timeout_s": 300.0,
+    "render_timeout_s": 1800.0,
+    "max_concurrency": 2
+  },
+  "extensions": {}
+}

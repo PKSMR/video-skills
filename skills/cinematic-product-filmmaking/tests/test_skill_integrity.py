@@ -44,7 +44,7 @@ class SkillIntegrityTests(unittest.TestCase):
         self.assertIn(f"v{version}", skill_readme, "Skill README.md version mismatch")
 
         changelog = (SKILL_ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
-        top_release = re.search(r"^##\s+v([0-9]+\.[0-9]+\.[0-9]+)", changelog, re.M)
+        top_release = re.search(r"^##\s+v([0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?)", changelog, re.M)
         self.assertIsNotNone(top_release, "CHANGELOG.md missing top release heading")
         self.assertEqual(top_release.group(1), version, "CHANGELOG.md top version != SKILL.md version")
 

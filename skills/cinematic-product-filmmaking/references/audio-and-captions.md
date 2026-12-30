@@ -1,79 +1,107 @@
-# Narration, Audio Mixing, Timeline Sync & Captions
+# Sound Direction, Audio Mixing & Caption Synchronization
 
-## 1. Unified Loudness & Gain-Staging Policy (Single Source of Truth)
+## Purpose
+Direct audio as half of the film—supporting narration-led, music-led, documentary/ambient, and silent productions with strong dynamic contrast, truthful acoustic assessment, clean licensing, and mathematically synced captions.
 
-Every track is mixed cleanly in **EBU R128 LUFS** relative to measured source levels — never via blind guessed gain numbers (`volume={0.14}`).
+## Activation Conditions
+Load whenever a production includes voiceover, music, foley/SFX, ambient audio, intentional silence, loudness mastering, or captions/subtitles.
 
-| Bus / Element | Target Level | Rules |
+## Required Inputs
+- Audio driver from brief (`narration_led`, `music_led`, `documentary_ambient`, `live_demo`, or `muted_first_silent`).
+- Raw speech/music/SFX assets, license terms, target delivery duration, and caption/accessibility profile.
+
+## Decision Framework
+
+### 1. Choose the Audio Architecture Honestly (Never Force VO or Music)
+- **Narration-Led (Explainers, Hackathons, Launches) — DIALOGUE FOREGROUND LAW:** Whenever narration carries essential information, speech intelligibility takes strict priority over background music, SFX, and ambience (**target `+8 to +12 dB` active-speech dialogue-to-music ratio** via isolated-stem measurement + phrase-aware ducking: `80–150 ms` pre-speech ramp, steady phrase hold without word pumping, `400–800 ms` recovery into speech-free music, plus `2–4 dB` `900–3600 Hz` vocal-pocket carve). Music regains prominence only in speech-free beats unless the brief explicitly specifies otherwise. Run a **Narration-First Gate** on Standard/Premium films.
+- **Music- & Foley-Led (Motion Design, Teasers, Brand Anthems):** Do **not** force voiceover or dialogue-first ducking. Let musical structure (pulse, build, silence brake, drop, tail resolve) and tactile foley govern cut timing.
+- **Documentary / Live-Demo Led:** Prioritize authentic room tone, real speech, and subtle diegetic sound over glossy commercial scores.
+- **Silence-First / Muted Social:** Do **not** force background music where stark quiet, ambient room tone, or muted-autoplay visual clarity serves the story better.
+
+### 2. Film Sound Craft (Walter Murch Principles)
+- **Diegetic vs. Non-Diegetic Play:** Blend in-world sound (keystrokes, wind, mechanical detents, UI clicks) with non-diegetic score/VO deliberately to anchor realism or signal shifts into system/mental space.
+- **Strategic Silence & Dynamic Contrast:** Constant loudness destroys impact. Dropping energy by `18–30 dB` (a `0.4–1.2 s` acoustic breath before a decisive reveal, retaining subtle room tone or tail decay rather than harsh digital dead-cut) lends authority that brickwalled audio never achieves.
+- **Audiovisual Sync & Audio Transitions:** Lock sharp physical impact SFX within **`±1` frame** of visual contact for perceptual binding, while leading editorial scene cuts by `1–3` frames (`0.15–0.40 s` **J-cuts**) and carrying ambient/chord tails (`0.3–1.0 s` **L-cuts**) across scene boundaries.
+- **Continuous Master Bus:** For selective multi-segment video rendering, mux the continuous `48 kHz` mastered audio in **one uninterrupted pass** (`-c:v copy` video concat + AAC) so video boundaries never create audio splice clicks.
+
+### 3. Unified Loudness & Mastering Profiles (ITU-R BS.1770-5 / EBU R128 v5.0)
+Choose an explicit configurable profile in `video_skills/audio_profiles.py` (never assume one loudness target fits every delivery destination):
+
+| Profile ID | Target / Ceiling | Authority & Applicability |
 |---|---|---|
-| **Narration (`vo_*.wav`)** | `-16.0 LUFS` integrated, `-1.5 dBTP` ceiling (`±1.5 LU` tolerance across segments) | Two-pass linear normalization via `scripts/normalize_vo.py` (`48 kHz`, standalone voice-only masters). Check `normalization_mode === "linear"` vs `"dynamic"`. |
-| **Live Demo Speech (captured in `.mp4`)** | Match narration at `-16.0 to -16.5 LUFS` during spoken region | Measure isolated speech segment LUFS via FFmpeg `loudnorm`; set `<Video volume={Math.pow(10, (-16.0 - L_clip) / 20)} />`. Never overlap VO with live speech (`0.3–0.6s` breathing guard). |
-| **Music Under Speech — Frequency-Aware Vocal-Pocket Option *(Recommended for Energetic Scores)*** | Illustrative starting point: moderate broadband duck (`-6 to -9 dB`) + midband carve (`-3 to -4 dB` around `900–3600 Hz`, tuned by ear to narrator pitch & instrumentation) | Keeps bass, percussion, and harmonic highs alive while voice slices cleanly through. Implement via Python/SciPy split-band envelope or portable full FFmpeg `equalizer` + `sidechaincompress`. |
-| **Music Under Speech — Simple Flat-Gain Fallback *(Express / Remotion Inline)*** | `-32 to -36 LUFS` (`16–20 LU` below narration) | Compute `v_duck = 10 ** ((-34 - L_bgm) / 20)` from measured raw track loudness `L_bgm`. Safe fallback when no frequency-selective ducking is available, though watch that music does not disappear completely on energetic cuts. |
-| **Music in Instrumental Gaps (`>= 0.7s`) / Outro Swell** | `-20 to -26 LUFS` (`4–10 LU` below speech) | Ramp down over `0.25–0.35s` before speech entry; recover crisply over `0.35–0.55s` after speech completes; smooth `1.2–2.0s` fade-out before final frame. |
-| **Procedural / UI SFX** | Peaks `12–18 dB` below speech (~`0.16–0.32` relative to normalized SFX pack) | Never stack identical SFX inside `0.1s` or land hard impacts across key consonant transients. |
-| **Final Master Render (`verify_render.py`)** | `-14.0 to -17.5 LUFS` integrated (recommended `-14.0 to -15.5 LUFS` competitive web/hackathon), `<= -1.0 dBTP`, `0` clipped samples | Enforce via `scripts/verify_render.py --measure-loudness --lufs-min -18 --lufs-max -13 --max-tp -1.0 --no-clipping`. |
+| `general_web_video` | `-14.0 LUFS` (`±1.5`), `-1.0 dBTP`, `LRA 11` | Platform playback normalization guidance (YouTube/web ceiling; NOT a formal broadcast standard) |
+| `dialogue_explainer` | `-16.0 LUFS` (`±1.0`), `-1.7 dBTP`, `LRA 14` | Spoken-word delivery convention with post-AAC true-peak headroom (`<= -1.0 dBTP`) & linear voice-first dynamic preservation |
+| `social_media` | `-14.0 LUFS` (`±1.5`), `-1.0 dBTP`, `LRA 8` | Mobile portrait/square feed recommendation (noisy environments; avoid brickwall distortion) |
+| `broadcast_ebu_r128` | `-23.0 LUFS` (`±0.5`), `-1.0 dBTP`, `LRA 11` | EBU R128 v5.0 (Nov 2023) / ITU-R BS.1770-5 target alignment only (NOT full EBU Tech 3341–3344 certification) |
+| `music_led` | `-14.5 LUFS` (`±1.5`), `-1.0 dBTP`, `LRA 14` | Wider dynamic range preserving musical builds, quiet brakes, and resolves |
+| `custom` | User-defined | Explicit project-specific parameters |
 
-*(Projects **without narration** simply omit the VO bus and hold instrumental music steadily at `-18 to -22 LUFS`, ducking cleanly `-4 to -6 LU` only around prominent live product audio or heavy SFX.)*
+Mix relative to measured levels—never blind guessed gain multipliers:
 
----
+| Bus / Element | Target Level | Guidance |
+|---|---|---|
+| **Narration (`vo_*.wav`)** | `-16.0 LUFS` integrated, `-1.5 dBTP` (`±1.5 LU` across clips) | Two-pass linear via `scripts/normalize_vo.py --profile dialogue_explainer` (`48 kHz`). Reports `normalization_mode` (`linear` / `dynamic` / `short_clip_rms_fallback`), DC offset, and `sample_peak_dbfs` vs `out_tp_dbtp`. Use `--skip-if-normalized` to prevent compounding degradation. |
+| **Live Demo Speech (`.mp4`)** | Match narration (`-16.0 to -16.5 LUFS`) | Measure isolated speech LUFS; set `<Video volume={Math.pow(10, (-16.0 - L_clip) / 20)} />`. Keep `0.3–0.6 s` guard from VO. |
+| **Music Under Speech — Phrase-Aware Vocal-Pocket Ducking** | Target **`+8 to +12 dB` active-speech DMR** (`-6 to -10 dB` phrase-held BGM dip + `-2 to -4 dB` carve at `900–3600 Hz`, `80–150 ms` pre-ramp, `400–800 ms` recovery) | Run `render_audio_timeline_mix()` with `ducking_profile="phrase_vocal_pocket"` (pure FFmpeg) and verify isolated stems via `python -m video_skills qa <video> --voice-stem <v.wav> --music-stem <m.wav> --check-stereo`. Merge gaps `< 0.55 s` so music never pumps between words while blooming in speech-free sections. Overall `-16 LUFS` compliance alone NEVER proves dialogue is unmasked. |
+| **Music Under Speech — Flat-Gain Fallback** *(Express / Inline Remotion)* | `-32 to -36 LUFS` (`16–20 LU` below VO) | `v_duck = 10 ** ((-34 - L_bgm) / 20)`. Fast fallback; watch that music does not vanish completely on energetic cuts. |
+| **Foley / UI SFX** | Peaks `12–18 dB` below primary bus | Restrained punctuation; never stack identical SFX inside `0.1 s` or collide with consonant transients. |
+- **Final Delivery Master (Post-Encode Mandatory):** Profile-driven, `<= -1.0 dBTP`, `0` clips. Master pre-encode WAVs to `-1.6..-1.8 dBTP` so lossy AAC encoding (`+0.2..0.5 dBTP` inter-sample overshoot) stays safely compliant. Always measure the **delivered MP4** via `verify_render.py --measure-loudness --lufs-min ... --lufs-max ... --max-tp ... --no-clipping`, reading **`measured_integrated_lufs` / `input_i`** — **NEVER** FFmpeg `loudnorm`'s simulated `output_i` preview! Measured loudness never certifies perceived intelligibility or musical quality.
 
-## 2. Narration-First Production Gate & Voice Workflow
+### 4. Narration Pacing & Controlled Time-Compression Hierarchy
+1. **Priority 1 — Tighten Script & Re-Record Selectively:** Always best vocal quality. Separate phonetic `tts_text` (e.g., pronunciation hints for acronyms) from `canonical_text` (exact display/caption spelling).
+2. **Priority 2 — Breath-Safe Internal Pause Capping (`normalize_vo.py --max-internal-pause`):** Cap overly long internal gaps (`0.22–0.34 s`) with `>= 30 ms` speech-edge pads and `14 ms` equal-power crossfades.
+3. **Priority 3 — Bounded Formant-Preserving `librubberband` (`normalize_vo.py --tempo`, `1.12×–1.24×`):** Only when a locked approved voice must fit a tighter ceiling without re-recording. Tailor per beat (calmer on hooks/closings, brisker on technical proofs), never exceed `1.25×`, and require verbatim ASR check + listening + rebuilt captions.
 
-1. **Discover Current Options First:** Never lock workflows to one hardcoded model/voice. Query or ask the user for preferred narrator voice, accent, language, and register (`human recording`, `neural TTS`, `authorized reference-conditioned voice`, or `silent caption-led film`).
-2. **Decouple Standalone Voice-Only Production (Standard/Premium Gate):**
-   - Generate/record segmented clips (`vo_01..vo_N.wav`, one coherent narrative beat each) so weak sections can be refined individually without re-generating the entire film.
-   - Keep individual narration masters **100% voice-only** (zero music, wind, or SFX baked in) for full downstream editability.
-   - Assemble one continuous **combined narration-only listening preview** with natural beat spacing and get approval *before* authoring heavy multi-minute scenes.
-3. **Separate Phonetic TTS Input From Canonical Display / Caption Text:**
-   - Maintain both `tts_text` (e.g., phonetic spelling for acronyms, solver names, or place names so TTS pronounces them cleanly) and `canonical_text` (exact proper spelling used in SRT/VTT/on-screen captions).
-   - Keep tone/pacing stage directions strictly outside the spoken payload so notes are never read aloud.
-4. **Protect Originals:** Always archive untouched raw takes (`raw/`) separately from processed masters (`masters/`). `scripts/normalize_vo.py` refuses path collisions and overwrites unless `--overwrite` is explicitly passed.
+### 5. Music Licensing & Exact Duration Mastering
+- **Four-Way License Hygiene:** Record music license (`CC0`, `CC-BY 4.0`, commercial sync, or original procedural) and exact required attribution text in `AssetProvenance` / `ASSET_MANIFEST.md`. Never use unverified copyrighted commercial music or non-commercial (`-NC`) tracks in commercial projects.
+- **Prevent AAC Priming Overruns:** Render mastered `48 kHz` stereo WAV to exact `round(duration_s * 48000)` samples and mux with `-t <exact_duration_s> -shortest -movflags +faststart`.
 
----
-
-## 3. Narration Pacing & Controlled Time-Compression Hierarchy
-
-Follow this strict priority order whenever narration runs slower than the target runtime or energy level:
-1. **Priority 1 — Tighten the Script & Re-Record Selectively:** Shorten verbose sentences through sharper writing and regenerate only the edited segments. This always yields the highest natural vocal quality.
-2. **Priority 2 — Conservative Breath-Safe Internal Pause Capping (`normalize_vo.py --max-internal-pause`):** Trim dead leading/trailing air and cap overly long internal silences (e.g., `0.22–0.34 s`) using `>= 30 ms` speech-edge safety pads and `14 ms` equal-power crossfades so breaths and plosives are never clipped.
-3. **Priority 3 — Bounded Formant-Preserving Tempo Compression (`librubberband`, `1.12×–1.24×`):**
-   - When an already-approved narrator/dialogue track is locked and must fit a tighter ceiling (e.g., `147 s -> 120 s`) or deliver crisper founder energy without regenerating voice, use **FFmpeg `librubberband`** (`rubberband=tempo=X:pitch=1.0:formant=preserved:transients=crisp:pitchq=quality`, available in full FFmpeg builds via `normalize_vo.py --tempo`).
-   - **Tailor per narrative beat** rather than using one blind global speed: keep emotional hooks, reveals, and closings slightly calmer (`1.14×–1.18×`) and technical/product demonstrations snappier (`1.20×–1.24×`).
-   - **Hard guardrails:** Never exceed `1.25×` (artifacts and unnatural rush appear quickly), never use naive pitch-shifting as a substitute for energy, and **always** verify `100%` verbatim word preservation via ASR + direct human/agent listening and rebuild all captions from the newly timed masters!
-
----
-
-## 4. Music Selection, Multi-Movement Editing & Exact Duration Mastering
-
-- **Real Licensed Studio Music Over Flat Procedural Loops:** Procedural sine/marimba beds work for short ambient textures or micro-SFX, but rarely carry enough emotional energy for a 2-minute launch or hackathon film. Prefer properly licensed studio tracks (e.g., verified `CC-BY 4.0` / `CC0` / user-licensed music — verify license terms directly on the source page and include required on-screen & `ASSET_MANIFEST.md` attribution).
-- **Edit Music Structurally Across Movements:** Cut and crossfade distinct sections of 1–2 complementary tracks to match narrative turns (tension pulse -> `0.5–1.0 s` pre-reveal breath/riser -> energetic reveal drop -> tense analytical breakdown -> soaring finale + clean tail resolve) rather than dropping one unchanging loop under the whole film.
-- **Prevent AAC Priming Container Overruns on Strict Runtime Caps:**
-  - AAC encoders add ~19–40 ms priming padding that can push a `120.000 s` (`3,600 f`) video to `120.04 s` or fail strict platform duration checks.
-  - Pre-render the mastered 48 kHz stereo WAV to the **exact target sample count** (`round(duration_s * 48000)` samples, with a short zero-tail fade) and finalize the mux with `-t <exact_duration_s> -shortest -movflags +faststart`.
-
----
-
-## 5. Exact Timeline Coordinate Mapping & Caption Alignment (`align_captions.py`)
-
-Captions must account for source trimming, playback speed multipliers, scene entrance offsets, and `<TransitionSeries>` overlaps:
-
+### 6. Exact Caption Coordinate Mapping & Accessibility (`align_captions.py`)
 ```text
-clipRelativeSec  = max(0, (sourceSec - trimBeforeSec) / playbackRate)
-effectiveStartF  = sceneStartFrame - cumulativeTransitionOverlapFrames
-captionFrame     = effectiveStartF + round(clipRelativeSec * fps)
+clipRelativeSec = max(0, (sourceSec - trimBeforeSec) / playbackRate)
+effectiveStartF = sceneStartFrame - cumulativeTransitionOverlapFrames
+captionFrame    = effectiveStartF + round(clipRelativeSec * fps)
 ```
+- **Readability Benchmarks (Netflix TTSG / BBC Guidelines):** Aim for `<= 20 CPS` adult (`<= 17 CPS` strict), `<= 2` lines, `<= 42` chars/line (Latin; adapt for CJK/Devanagari/Arabic), cue duration `0.83–7.0 s`, SDH tags `[music]`/`[click]` where helpful, and `hideAfterFrame` clearance before closing credits.
+- **ASR Alignment Priority:** (1) Local offline `faster-whisper` (`--asr-prompt` glossary; auto-decodes via FFmpeg `16 kHz f32le` PCM avoiding Windows PyAV crashes) or `whisper.cpp` → (2) explicit `--phrase-fallback` or approximate RMS energy fallback (never claimed as phoneme-accurate). Always export `.srt` and `.vtt`.
 
-- Validate every timing manifest strictly: no negative times, no reversed intervals (`end <= start`), no intervals past measured media duration, and no empty tokens on repeated spaces.
-- **`align_captions.py` lazy audio rule:** Sources used exclusively by pre-computed `asrWords` clauses never trigger FFmpeg audio extraction.
+## Concrete Techniques
+- **Original Archive Guard:** Keep untouched takes in `raw/` separate from `masters/`; `normalize_vo.py` refuses overwrite without `--overwrite`.
+- **Multi-Movement Music Structure:** Edit 1–2 licensed tracks into clear narrative movements (pulse → silence breath → reveal → breakdown → resolve) rather than looping one static bar.
+- **Deterministic Procedural SFX:** Use `scripts/generate_procedural_assets.py` for clean rights-free UI clicks/swells when subtle tactile punctuation is needed.
 
-### Alignment Hierarchy & Windows ASR Reliability
-1. **Priority 1 — Local Offline ASR / Forced Alignment (`faster-whisper`, `whisperx`, `whisper.cpp`):**
-   - Prefer lightweight CPU-friendly `faster-whisper` (`ctranslate2` INT8, zero PyTorch bloat) on 16 GB Windows laptops over heavy multi-GB PyTorch stacks unless phoneme-level Wav2Vec2 alignment is specifically required.
-   - **Windows Python 3.13 PyAV Fix:** Decoding WAVs via FFmpeg directly into `16 kHz` mono `f32le` PCM (`-ar 16000 -ac 1 -f f32le -`) and passing the float32 numpy array into `faster-whisper` avoids PyAV `metadata_errors` container crashes (`scripts/align_captions.py` handles this automatically when FFmpeg + numpy are present).
-   - **Domain Glossary Prompting (`--asr-prompt`):** Pass product names, acronyms, and proper nouns via `--asr-prompt` (`initial_prompt`) so ASR aligns technical terms accurately, then verify final caption text against your canonical spelling table.
-2. **Priority 2 — Clause / Phrase-Level Captions (`--phrase-fallback`) OR Approximate RMS Fallback:**
-   - When real ASR isn't installed locally, `scripts/align_captions.py` blends `10ms` acoustic speech energy with Unicode/syllable weighting as an **approximate fallback only** (never claimed as true phoneme recognition). Inspect transitions visually or use `--phrase-fallback` for dense non-Latin / fast multilingual clauses.
-3. **Accessibility, Styling & Credit Clearance:**
-   - `<WordCaptionBar>` supports both `variant="bar"` (full-width accessible dock) and `variant="floating"` (translucent cinema pill), sets `role="region"`, `aria-live="polite"`, `dir="auto"`, `unicodeBidi="plaintext"`, and accepts `hideAfterFrame` so captions automatically vanish before closing attributions/credits.
-   - Always export standard sidecar `--srt` and `--vtt` subtitles alongside Remotion captions (`scripts/align_captions.py --srt ... --vtt ...`).
+## Counterexamples
+- *Bad:* Adding AI voiceover to a music-led visual poetry film because a template included `voiceover-script-template.md`.
+- *Bad:* Claiming "the soundtrack sounds lush, warm, and emotionally balanced" when the only check run was `-15.50 LUFS / -6.41 dBTP`.
+- *Bad:* Brickwalling music to `+1.48 dBTP` clipping or burying an energetic score under flat `-36 LUFS` ducking throughout a pitch.
+
+## Failure Modes
+- **Misreporting `loudnorm` `output_i` as delivered loudness:** In FFmpeg's measurement pass, `output_i` is a *hypothetical* target preview (`-16 LUFS`), NOT the file's real loudness (`input_i`). Always read `loudness.measured_integrated_lufs` / `loudness.input_i` (or independent `ebur128`) on the delivered MP4, and pass explicit `--lufs-min` / `--lufs-max` / `--max-tp` bounds!
+- **AAC true-peak overshoot:** Mastering a WAV to `-1.0..-1.2 dBTP` can decode at `-0.75 dBTP` after AAC encoding; leave `-1.6..-1.8 dBTP` WAV headroom and verify post-AAC.
+- Silent audio bypassing loudness bounds (`verify_render.py` fails `-inf LUFS` unless `--allow-silent-audio` is explicit).
+- Caption drift caused by reusing scratch timings after final narration edits or ignoring `trim_before_s` offsets.
+- AAC priming pushing a `120.000 s` hackathon export to `120.04 s` (or `-shortest` truncating the last AAC packet during `-c:v copy` audio preservation).
+
+## Verification Approach
+Distinguish all three inspection tiers honestly in reports:
+1. **Deterministic Telemetry:** `verify_render.py --measure-loudness --no-clipping`, exact sample count (`48 kHz`), AAC duration parity, caption monotonic/bounds checks.
+2. **Visual Audio Inspection:** Waveform / spectrogram inspection (`showspectrumpic` if full FFmpeg available) for silence gaps, clicks, or harsh treble buildup.
+3. **Actual Human / Multimodal Listening:** Required before certifying perceived vocal naturalness, musical emotion, or mix warmth—if unavailable, state explicitly that audio was NOT listened to.
+
+## Relevant Examples
+- **Narrated vocal-pocket mix (Gen 2):** Licensed multi-movement score + `900–3600 Hz` vocal-pocket carve (`-14.50 LUFS`, `-1.20 dBTP`, `0` clips) preserving both score energy and speech clarity.
+- **Music-led zero-VO mix *(repo-level example `examples/vertical-slice-vernier/`)*:** Original 4-movement `48 kHz` stereo score + optical-shutter foley mastered two-pass to `-15.50 LUFS`, `-6.41 dBTP`, exact `1,152,000` samples (`24.000 s`).
+
+### 7. Sound Design Intelligence & Contrasting Brief Examples
+Treat sound effects, texture, room tone, and silence as narrative choices—never decorative noise:
+- **Motivated SFX & Anticipation:** Place tactile cues strictly where visible mass/mechanics or meaning justify them (avoid generic whooshes and repetitive UI clicks on every slide). Use subtle anticipation swells before a physical reveal and crisp decay rather than stacked hits.
+- **Alignment & Transcript Integrity:** Preserve exact `alignment_source` (`user_transcript`, `asr_generated`, `forced_alignment`, `rms_estimated`, `phrase_fallback`, `manually_corrected`, `unverified`). Never fabricate confidence scores or silently overwrite uncertain scientific terms, numbers, or negations.
+- **Contrasting Creative Sound Strategies:**
+  1. *Restrained Technical Documentary:* Real room tone + clear dialogue (`dialogue_explainer` `-16 LUFS`), minimal sparse ambient bed ducked gently under speech, zero cartoon clicks, intentional `0.6–1.2 s` breaths over key data reveals.
+  2. *Energetic Product Launch:* Beat-synced pulse + concise punchy narration + sculpted vocal-pocket ducking (`sidechaincompress`) + 2–3 signature tactile transition foley accents (not 40 clicks) -> `general_web_video` (`-14 LUFS`, `-1.0 dBTP`).
+  3. *Music-Led Experimental / Motion Piece:* Zero forced narration; multi-movement score (`music_led`, wider `LRA 14`) driving editorial cuts, dynamic contrast brake into near-silence before climax, and optical/mechanical texture layers.
+
+## Source References
+- Primary standards & guidance: ITU-R BS.1770-5, EBU R128 v5.0 (Nov 2023) & Tech 3341–3344, Netflix Timed Text Style Guides, BBC Subtitle Guidelines, W3C WebVTT, Unicode UAX #29 (grapheme segmentation) & UAX #9 (bidi), SPDX & Creative Commons 4.0, C2PA 2.2 specification, and Walter Murch on film sound design, silence, and dynamic contrast.
+- Companion creative guide: `references/audio-creative-direction.md` (spotting sheets, voice casting, musicality, Foley, and provider selection).
+- `references/lessons-learned.md`: Lessons 5, 6, 9, 15, 16, 21, H-04, H-05, H-06.

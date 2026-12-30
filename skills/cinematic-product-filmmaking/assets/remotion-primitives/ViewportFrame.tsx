@@ -27,7 +27,10 @@ type Props = {
   readonly muted?: boolean;
   readonly volume?: number;
   readonly transformOrigin?: string;
-  readonly cameraKeyframes?: readonly [CameraKeyframe, CameraKeyframe];
+  /** Two or more strictly frame-sorted camera keyframes (piecewise smooth interpolation). */
+  readonly cameraKeyframes?: readonly CameraKeyframe[];
+  /** Optional entrance transition duration in frames (set 0 for immediate frame-0 cut without fade-in). */
+  readonly enterFrames?: number;
   /** Header framing style: 'terminal' (default solid header), 'minimal' (compact translucent pill), or 'none' (frameless). */
   readonly chrome?: "terminal" | "minimal" | "none";
   readonly theme?: Partial<FilmTheme>;
@@ -59,6 +62,7 @@ export const ViewportFrame: React.FC<Props> = ({
   volume = 1,
   transformOrigin = "center center",
   cameraKeyframes,
+  enterFrames,
   chrome = "terminal",
   theme: themeOverrides,
   viewportOverlay,
@@ -72,23 +76,62 @@ export const ViewportFrame: React.FC<Props> = ({
   }
 
   const theme = { ...DEFAULT_STUDIO_THEME, ...themeOverrides };
+  const surfaceInk = theme.surfaceInk ?? "#F3F4F6";
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
 
-  const enterOpacity = clampInterpolate(frame, [0, Math.round(fps * 0.32)], [0, 1], EDITORIAL_EASE);
-  const enterY = clampInterpolate(frame, [0, Math.round(fps * 0.4)], [18, 0], EDITORIAL_EASE);
+  const resolvedEnterOpacityFrames = enterFrames === undefined ? Math.round(fps * 0.32) : Math.max(0, Math.round(enterFrames));
+  const resolvedEnterYFrames = enterFrames === undefined ? Math.round(fps * 0.4) : Math.max(0, Math.round(enterFrames));
+  const enterOpacity =
+    resolvedEnterOpacityFrames === 0
+      ? 1
+      : clampInterpolate(frame, [0, resolvedEnterOpacityFrames], [0, 1], EDITORIAL_EASE);
+  const enterY =
+    resolvedEnterYFrames === 0
+      ? 0
+      : clampInterpolate(frame, [0, resolvedEnterYFrames], [18, 0], EDITORIAL_EASE);
 
   let camScale = 1;
   let camX = 0;
   let camY = 0;
-  if (cameraKeyframes) {
-    const [k0, k1] = cameraKeyframes;
-    if (k0.scale <= 0 || k1.scale <= 0) {
-      throw new Error(`CameraKeyframe scale must be > 0.`);
+  if (cameraKeyframes && cameraKeyframes.length > 0) {
+    if (cameraKeyframes.length < 2) {
+      throw new Error(`ViewportFrame cameraKeyframes requires at least 2 keyframes, got ${cameraKeyframes.length}.`);
     }
-    camScale = clampInterpolate(frame, [k0.frame, k1.frame], [k0.scale, k1.scale], SMOOTH_CAMERA_EASE);
-    camX = clampInterpolate(frame, [k0.frame, k1.frame], [k0.x, k1.x], SMOOTH_CAMERA_EASE);
-    camY = clampInterpolate(frame, [k0.frame, k1.frame], [k0.y, k1.y], SMOOTH_CAMERA_EASE);
+    for (let i = 0; i < cameraKeyframes.length; i++) {
+      const kf = cameraKeyframes[i];
+      if (!(Number.isFinite(kf.scale) && kf.scale > 0)) {
+        throw new Error(`CameraKeyframe[${i}].scale must be finite and > 0, got ${kf.scale}.`);
+      }
+      if (i > 0 && !(kf.frame > cameraKeyframes[i - 1].frame)) {
+        throw new Error(
+          `CameraKeyframes must have strictly ascending frame indices: [${i - 1}]=${cameraKeyframes[i - 1].frame}, [${i}]=${kf.frame}.`,
+        );
+      }
+    }
+    if (frame <= cameraKeyframes[0].frame) {
+      camScale = cameraKeyframes[0].scale;
+      camX = cameraKeyframes[0].x;
+      camY = cameraKeyframes[0].y;
+    } else if (frame >= cameraKeyframes[cameraKeyframes.length - 1].frame) {
+      const last = cameraKeyframes[cameraKeyframes.length - 1];
+      camScale = last.scale;
+      camX = last.x;
+      camY = last.y;
+    } else {
+      let segIdx = 0;
+      for (let i = 0; i < cameraKeyframes.length - 1; i++) {
+        if (frame >= cameraKeyframes[i].frame && frame <= cameraKeyframes[i + 1].frame) {
+          segIdx = i;
+          break;
+        }
+      }
+      const k0 = cameraKeyframes[segIdx];
+      const k1 = cameraKeyframes[segIdx + 1];
+      camScale = clampInterpolate(frame, [k0.frame, k1.frame], [k0.scale, k1.scale], SMOOTH_CAMERA_EASE);
+      camX = clampInterpolate(frame, [k0.frame, k1.frame], [k0.x, k1.x], SMOOTH_CAMERA_EASE);
+      camY = clampInterpolate(frame, [k0.frame, k1.frame], [k0.y, k1.y], SMOOTH_CAMERA_EASE);
+    }
   }
 
   const coverScale = Math.max(width / sourceWidth, height / sourceHeight);
@@ -129,7 +172,7 @@ export const ViewportFrame: React.FC<Props> = ({
                 fontSize: 13,
                 fontWeight: 600,
                 letterSpacing: "0.06em",
-                color: "#F3F4F6",
+                color: surfaceInk,
                 whiteSpace: "nowrap",
                 overflow: "hidden",
                 textOverflow: "ellipsis",
@@ -143,7 +186,7 @@ export const ViewportFrame: React.FC<Props> = ({
               style={{
                 fontFamily: theme.monoFont,
                 fontSize: 12,
-                color: "#F3F4F6",
+                color: surfaceInk,
                 opacity: 0.72,
                 whiteSpace: "nowrap",
                 flexShrink: 0,

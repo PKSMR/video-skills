@@ -10,6 +10,12 @@ export type FilmTheme = {
   readonly shadowColor: string;
   readonly inkPrimary: string;
   readonly inkSecondary: string;
+  /** Optional text color used inside dark/colored card surfaces (defaults to #F3F4F6). */
+  readonly surfaceInk?: string;
+  /** Optional secondary text color used inside card surfaces (defaults to #C2C7D0). */
+  readonly surfaceInkMuted?: string;
+  /** Optional spoken caption text color (defaults to #F3F4F6). */
+  readonly captionInk?: string;
   readonly accentPrimary: string;
   readonly accentSecondary: string;
   readonly captionBg: string;
