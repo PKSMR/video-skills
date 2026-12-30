@@ -101,8 +101,26 @@ jobs:
 
       - name: Install FFmpeg (macOS)
         if: runner.os == 'macOS'
+        shell: bash
         run: |
-          brew install ffmpeg
+          set -euo pipefail
+          # Homebrew no longer provides x86_64 bottles for macos-15-intel (compiling ffmpeg + deps
+          # from source exceeds CI timeouts). Install pinned, SHA-256-verified static macOS x86_64
+          # release binaries from evermeet.cx (officially linked on ffmpeg.org/download.html#build-mac).
+          TMP_DIR="$(mktemp -d)"
+          trap 'rm -rf "${TMP_DIR}"' EXIT
+          mkdir -p "${HOME}/.local/bin"
+          curl -fsSL --retry 3 --retry-delay 5 https://evermeet.cx/ffmpeg/ffmpeg-9.1.zip -o "${TMP_DIR}/ffmpeg-9.1.zip"
+          curl -fsSL --retry 3 --retry-delay 5 https://evermeet.cx/ffmpeg/ffprobe-9.1.zip -o "${TMP_DIR}/ffprobe-9.1.zip"
+          printf '%s  %s\n%s  %s\n' \
+            '9962f7b3c01af9ac89673c91df9ef998343a280ac0857c295e2d2a301820598a' "${TMP_DIR}/ffmpeg-9.1.zip" \
+            'fe81b028c213d6387a5c6b315692b3ceddcd31eb6dae55bbcae257a862573918' "${TMP_DIR}/ffprobe-9.1.zip" \
+            | shasum -a 256 -c -
+          unzip -qo "${TMP_DIR}/ffmpeg-9.1.zip" -d "${HOME}/.local/bin"
+          unzip -qo "${TMP_DIR}/ffprobe-9.1.zip" -d "${HOME}/.local/bin"
+          chmod +x "${HOME}/.local/bin/ffmpeg" "${HOME}/.local/bin/ffprobe"
+          xattr -dr com.apple.quarantine "${HOME}/.local/bin/ffmpeg" "${HOME}/.local/bin/ffprobe" 2>/dev/null || true
+          echo "${HOME}/.local/bin" >> "${GITHUB_PATH}"
 
       - name: Install FFmpeg (Windows)
         if: runner.os == 'Windows'
