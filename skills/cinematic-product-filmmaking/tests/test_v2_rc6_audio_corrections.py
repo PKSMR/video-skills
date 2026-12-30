@@ -414,7 +414,7 @@ class TestRC6AudioCorrections(unittest.TestCase):
                 # On Windows without symlink privilege, verify alias-prefix mapping logic deterministically
                 ws_real = ws.resolve()
                 real_parent_str = str(real_parent.resolve())
-                fake_alias_parent = base / "var_alias"
+                fake_alias_parent = base.resolve() / "var_alias"
                 fake_alias_parent_str = str(fake_alias_parent)
                 fake_alias_ws = fake_alias_parent / "ws"
                 orig_realpath = os.path.realpath
