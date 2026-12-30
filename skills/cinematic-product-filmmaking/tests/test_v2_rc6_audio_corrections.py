@@ -324,6 +324,23 @@ class TestRC6AudioCorrections(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 analyze_stem_overlap_and_masking(v2, m_burst, ffmpeg=FFMPEG, max_decoded_bytes=16384)
 
+    def test_windows_8_3_short_path_containment_and_traversal_block(self) -> None:
+        if os.name != "nt":
+            self.skipTest("Windows 8.3 short-path alias test applies only on Windows")
+        import ctypes
+        from video_skills import SecurityBoundaryError
+        from video_skills.security import ensure_within_root
+
+        with tempfile.TemporaryDirectory(prefix="runneradmin_long_name_") as td:
+            buf = ctypes.create_unicode_buffer(1024)
+            n = ctypes.windll.kernel32.GetShortPathNameW(td, buf, 1024)
+            short_td = buf.value if n > 0 else td
+            resolved = ensure_within_root(Path(short_td), Path(short_td) / "film.project.json")
+            self.assertEqual(resolved.name, "film.project.json")
+            self.assertEqual(resolved.parent.resolve(), Path(td).resolve())
+            with self.assertRaises(SecurityBoundaryError):
+                ensure_within_root(Path(short_td), Path(short_td) / ".." / "escape.json")
+
 
 if __name__ == "__main__":
     unittest.main()

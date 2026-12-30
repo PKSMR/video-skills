@@ -143,6 +143,40 @@ def _strip_win_extended_prefix(p: str) -> str:
     return p
 
 
+def _expand_win_short_path(path_str: str) -> str:
+    """Expand Windows 8.3 short aliases (e.g. RUNNER~1 -> runneradmin) on existing prefixes without following symlinks."""
+    if os.name != "nt" or not path_str:
+        return path_str
+    p = Path(path_str)
+    tail: list[str] = []
+    cur = p
+    # Walk up until we hit an existing path (or root) so non-existent targets like .../new.json still expand their parent
+    while not cur.exists():
+        parent = cur.parent
+        if parent == cur:
+            return path_str
+        tail.append(cur.name)
+        cur = parent
+    try:
+        k32 = ctypes.windll.kernel32
+        get_long = k32.GetLongPathNameW
+        get_long.argtypes = [ctypes.c_wchar_p, ctypes.c_wchar_p, ctypes.c_uint32]
+        get_long.restype = ctypes.c_uint32
+        cur_s = str(cur)
+        needed = get_long(cur_s, None, 0)
+        if needed > 0:
+            buf = ctypes.create_unicode_buffer(needed + 1)
+            written = get_long(cur_s, buf, needed + 1)
+            if 0 < written <= needed:
+                expanded = Path(buf.value)
+                for part in reversed(tail):
+                    expanded = expanded / part
+                return str(expanded)
+    except Exception:
+        pass
+    return path_str
+
+
 def ensure_within_root(
     root: Path,
     candidate: str | Path,
@@ -155,11 +189,15 @@ def ensure_within_root(
         raise SecurityBoundaryError("INVALID_PATH", f"Malformed or NUL-containing path rejected: {candidate!r}")
 
     root_real = Path(_strip_win_extended_prefix(os.path.realpath(str(root))))
-    cand_path = Path(_strip_win_extended_prefix(raw_str))
+    cand_clean = _strip_win_extended_prefix(raw_str)
+    cand_path = Path(cand_clean)
     joined = cand_path if cand_path.is_absolute() else (root_real / cand_path)
 
-    # Check lexical normalization before following symlinks/junctions
-    norm = Path(os.path.normpath(str(joined)))
+    # Check lexical normalization before following symlinks/junctions (expanding Windows 8.3 short aliases only)
+    norm_str = os.path.normpath(str(joined))
+    if os.name == "nt":
+        norm_str = _expand_win_short_path(norm_str)
+    norm = Path(norm_str)
     try:
         norm.relative_to(root_real)
     except ValueError as exc:
