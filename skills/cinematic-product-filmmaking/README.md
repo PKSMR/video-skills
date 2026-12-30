@@ -1,4 +1,4 @@
-# Cinematic Product Filmmaking (`v2.0.0-rc.6`)
+# Cinematic Product Filmmaking (`v2.0.0`)
 
 An end-to-end, MIT-licensed Agent Skills toolkit for directing, editing, animating, narrating, subtitling, and deterministically exporting Remotion product films, launch videos, hackathon demos, social reels, and technical explainers.
 

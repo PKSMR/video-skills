@@ -1,5 +1,21 @@
 # Changelog
 
+## v2.0.0 — Adaptive Filmmaking Intelligence, Optional Canonical Runtime & Cross-Platform Verified Audio/QA
+
+Stable release promoting `v2.0.0-rc.1` through `v2.0.0-rc.6` after passing the complete 6-job cross-platform GitHub Actions matrix (`ubuntu-latest`, `macos-15-intel`, and `windows-latest` on Python `3.10` and `3.13`, in both bare zero-dependency Python and Pillow-enabled configurations).
+
+### Summary of Major Additions (`v1.3.0 → v2.0.0`)
+- **Runtime-Optional Adaptive Filmmaking Intelligence:** Genre-adaptive direction system covering 11 narrative structures, Cinematic Energy Direction (9 energy profiles + portable Audiovisual Beat Sheet), audio creative direction & spotting, dialogue-first mixing hierarchy, modality-honest critique, and leaner progressive disclosure (`SKILL.md` usable with zero local dependencies).
+- **Optional Python 3.10+ Stdlib Canonical Runtime (`python -m video_skills`):** Opt-in deterministic production CLI (`doctor`, `init`, `ingest`, `inspect`, `validate`, `plan`, `status`, `render`, `resume`, `diff`, `qa`, `repair`, `export`) with exact rational timing (`Fraction`), locked crash-recoverable state, streaming SHA-256 content-addressed segment caching, dependency-aware selective rendering, fail-closed approval boundaries, and a documented OpenTimelineIO subset exporter.
+- **Dialogue-First Audio & Stem QA:** Pure-FFmpeg phrase-aware vocal-pocket ducking (`phrase_vocal_pocket`), explicit stem-coverage & timeline alignment validation, narration-intent vs. detected-activity separation, true-stereo energy-domain per-phrase DMR and mono-compatibility checks (`--check-stereo`), and `-1.7 dBTP` / `LRA 14` post-AAC mastering headroom.
+- **Hardened Media, Security & Cross-Platform CI Fixes (`F-CI-01`–`F-CI-05`):**
+  - Bounded streaming subprocess execution with wall-clock deadlines and process-tree cleanup, bounded PNG decoding, explicit packet-inspection truncation semantics, local visual-field flash diagnostics (`INCONCLUSIVE` on HDR), and authorized bitstream-level BT.709 color repair.
+  - Cross-platform containment and CLI fixes verified in GitHub Actions: Windows 8.3 short-path alias expansion (`GetLongPathNameW`) and `cp1252` JSON stdout ASCII escaping (`ensure_ascii=True` on non-UTF-8 pipes), macOS `/var → /private/var` top-down parent root-alias normalization (preserving internal symlink/traversal guards), CI concurrency deduplication, and SHA-256-verified static FFmpeg/FFprobe `9.1` installation on `macos-15-intel`.
+
+### Known Limitations
+- Automated QA (`verify_render.py`, `video_skills qa`, flash/pacing diagnostics, and broadband RMS DMR) provides technical diagnostics only—not certified WCAG/broadcast compliance or certified speech intelligibility; always inspect stills and final MP4 playback by ear and eye.
+- GitHub Actions verified macOS on `macos-15-intel` (`x86_64`) due to hosted `arm64` runner pool capacity constraints; `Optional Remotion TypeScript Check` is `workflow_dispatch`-only (verified locally); live controlled A/B/C LLM comparative benchmarks remain **`DEFERRED_ISOLATION_UNAVAILABLE`**; and final human creative sign-off on showcase deliverables remains pending user review.
+
 ## v2.0.0-rc.6 — External RC5 Review Corrections (Stem Alignment, Narration Intent & Stereo-Safe Streaming DMR)
 
 Focused corrective update addressing external review findings on `v2.0.0-rc.5` (`3fbcc2c`, preserved as a checkpoint):

@@ -1,6 +1,6 @@
 {
   "skill": "cinematic-product-filmmaking",
-  "version": "2.0.0-rc.6",
+  "version": "2.0.0",
   "evaluation_status": "3-tier verification model: (1) evals/check_evals.py validates JSON schema, version sync, and lexical trigger hygiene automatically; (2) tests/ executes deterministic unit, synthetic-media, and Remotion smoke regression tests; (3) the 13 task scenarios below are benchmark specifications for live multi-turn LLM behavioral A/B runs and are NOT executed automatically in CI.",
   "scenarios": [
     {

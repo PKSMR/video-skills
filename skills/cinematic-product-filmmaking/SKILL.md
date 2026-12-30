@@ -5,7 +5,7 @@ license: MIT
 compatibility: "Runtime-optional creative workflow (works without Python, FFmpeg, Remotion, or GPU). Optional tools support Python 3.10+, FFmpeg/FFprobe, Remotion 4.x (Node 18+), and optional Pillow/Playwright/local ASR."
 metadata:
   author: "PKSMR"
-  version: "2.0.0-rc.6"
+  version: "2.0.0"
 ---
 
 # Cinematic Product Filmmaking

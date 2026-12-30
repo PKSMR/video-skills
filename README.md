@@ -6,7 +6,7 @@
 
 Production-hardened [Agent Skills](https://agentskills.io/) for directing, editing, animating, narrating, subtitling, and deterministically exporting product videos in [Remotion](https://www.remotion.dev/).
 
-> **What this is:** An orchestration workflow, optional Python `3.10+` stdlib runtime (`skills/cinematic-product-filmmaking/video_skills/`), and reusable utility kit (`skills/cinematic-product-filmmaking`, currently **`v2.0.0-rc.6`** pre-release candidate — see [CHANGELOG.md](skills/cinematic-product-filmmaking/CHANGELOG.md)) that guides AI coding agents through professional video creation in React/TypeScript + FFmpeg. It is **not** a standalone generative video model, and it is independently maintained (not affiliated with Vercel, Anthropic, Google, OpenAI, or Remotion).
+> **What this is:** An orchestration workflow, optional Python `3.10+` stdlib runtime (`skills/cinematic-product-filmmaking/video_skills/`), and reusable utility kit (`skills/cinematic-product-filmmaking`, **`v2.0.0`** — see [CHANGELOG.md](skills/cinematic-product-filmmaking/CHANGELOG.md)) that guides AI coding agents through professional video creation in React/TypeScript + FFmpeg. It is **not** a standalone generative video model, and it is independently maintained (not affiliated with Vercel, Anthropic, Google, OpenAI, or Remotion).
 
 ---
 
@@ -47,7 +47,7 @@ npx skills remove cinematic-product-filmmaking
 
 | Skill | Version | Summary | Entry Point |
 |---|---|---|---|
-| `cinematic-product-filmmaking` | `2.0.0-rc.6` | Runtime-optional adaptive filmmaking intelligence, Cinematic Energy Direction (9 energy profiles & portable Audiovisual Beat Sheet), 11 narrative structures, audio creative direction & spotting, phrase-aware vocal-pocket ducking & CLI isolated-stem DMR/stereo QA, modality-honest critique, optional `video_skills/` canonical runtime (rational timing, locked state, streaming cache, selective render, OTIO subset), multilingual captions, and flash/pacing QA | [SKILL.md](skills/cinematic-product-filmmaking/SKILL.md) |
+| `cinematic-product-filmmaking` | `2.0.0` | Runtime-optional adaptive filmmaking intelligence, Cinematic Energy Direction (9 energy profiles & portable Audiovisual Beat Sheet), 11 narrative structures, audio creative direction & spotting, phrase-aware vocal-pocket ducking & CLI isolated-stem DMR/stereo QA, modality-honest critique, optional `video_skills/` canonical runtime (rational timing, locked state, streaming cache, selective render, OTIO subset), multilingual captions, and flash/pacing QA | [SKILL.md](skills/cinematic-product-filmmaking/SKILL.md) |
 
 ---
 
@@ -126,7 +126,7 @@ python -m video_skills qa path/to/output.mp4 --audio-profile dialogue_explainer 
 
 *(On Windows PowerShell without `cd`: `$env:PYTHONPATH="skills/cinematic-product-filmmaking"; python -m video_skills doctor --json`.)*
 
-### Migrating from `v1.3.0` to `v2.0.0-rc.6`
+### Migrating from `v1.3.0` to `v2.0.0`
 
 - **Fully backward-compatible entry point:** Existing `skills/cinematic-product-filmmaking/SKILL.md`, `scripts/*.py`, and `assets/remotion-primitives/` workflows continue to work without adopting the runtime or creating a `film.project.json`.
 - **Opt-in canonical runtime:** Adopt `python -m video_skills` (`init`, `ingest`, `plan`, `render`, `resume`, `diff`, `qa`, `repair`, `export`) only when you need exact rational timing, locked state, streaming SHA-256 segment caching, phrase-aware vocal-pocket ducking (`ducking_profile="phrase_vocal_pocket"`), isolated-stem DMR QA (`qa --voice-stem ... --music-stem ... --check-stereo`), or OTIO subset export.
@@ -140,7 +140,7 @@ python -m video_skills qa path/to/output.mp4 --audio-profile dialogue_explainer 
 - **Spatial vs. optical tracking:** `ViewportFrame` + `TrackedAnnotation` lock coordinates mathematically under crops, camera pans, and zooms, but do not optical-track elements scrolling mid-shot (slice static holds or keyframe manually).
 - **Technical vs. visual QA:** `verify_render.py` verifies stream decoding, codecs, dimensions, FPS, loudness, and black-frame/silence checks (`visual_quality_verified: false`); always inspect stills and playback by eye.
 - **Diagnostic flash & pacing heuristics:** `--check-flashes` and `--check-pacing` are practical diagnostic heuristics, not certified WCAG 2.3.1 / photosensitive-epilepsy compliance audits and not definitive measures of creative quality. High-key white-canvas films may legitimately exceed the default `--white-thresh`, and calm documentaries or detailed UI walkthroughs legitimately hold longer static frames.
-- **Evaluation scope:** `evals/check_evals.py` validates benchmark JSON schema, version sync, and lexical trigger hygiene, while `tests/` runs deterministic unit, synthetic-media, concurrency, and Remotion smoke regression tests (verified on Windows across Python `3.10.21` bare, `3.12.14` bare, `3.13.15` full & stripped FFmpeg, and `3.14.6` full); live controlled A/B/C LLM behavioral evaluations remain **`DEFERRED_ISOLATION_UNAVAILABLE`** (not executed automatically by CI), and Linux, macOS, and remote GitHub Actions CI remain **`NOT_EXECUTED`** on `v2.0.0-rc.6`.
+- **Evaluation scope:** `evals/check_evals.py` validates benchmark JSON schema, version sync, and lexical trigger hygiene, while `tests/` runs deterministic unit, synthetic-media, concurrency, and portability regression tests verified on GitHub Actions across `ubuntu-latest`, `macos-15-intel` (`x86_64`), and `windows-latest` on Python `3.10` and `3.13` (both bare zero-dependency Python and `pillow==11.0.0`); native Apple Silicon (`arm64`) CI was not executed due to hosted runner pool capacity constraints, `Optional Remotion TypeScript Check` is `workflow_dispatch`-gated (verified locally), and live controlled A/B/C LLM behavioral evaluations remain **`DEFERRED_ISOLATION_UNAVAILABLE`** (not executed automatically by CI).
 - **Quality & compute realism:** Results depend on supplied footage, typography/copy quality, and available CPU/RAM; rendering `1080p` Remotion compositions on CPU-only laptops takes time (`--concurrency=2` recommended).
 
 ---

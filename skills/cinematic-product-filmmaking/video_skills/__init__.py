@@ -6,8 +6,8 @@ and optional rendering backends so simple skill workflows remain lightweight and
 
 from __future__ import annotations
 
-__version__ = "2.0.0-rc.6"
-SKILL_PACKAGE_VERSION = "2.0.0-rc.6"
+__version__ = "2.0.0"
+SKILL_PACKAGE_VERSION = "2.0.0"
 SCHEMA_VERSION = "2.0"
 
 EXIT_OK = 0
