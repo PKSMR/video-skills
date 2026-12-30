@@ -94,17 +94,25 @@ SCRIPTS_DIR = SKILL_ROOT / "scripts"
 
 
 def _emit(payload: dict[str, Any], *, as_json: bool = True, human_summary: str | None = None) -> None:
+    enc = (getattr(sys.stdout, "encoding", None) or "utf-8").lower()
+    use_ascii = "utf" not in enc
     if as_json:
-        sys.stdout.write(json.dumps(payload, indent=2, ensure_ascii=False) + "\n")
+        sys.stdout.write(json.dumps(payload, indent=2, ensure_ascii=use_ascii) + "\n")
     else:
-        if human_summary:
-            sys.stdout.write(human_summary.rstrip() + "\n")
-        else:
-            sys.stdout.write(json.dumps(payload, indent=2, ensure_ascii=False) + "\n")
+        text = (human_summary.rstrip() if human_summary else json.dumps(payload, indent=2, ensure_ascii=use_ascii)) + "\n"
+        try:
+            sys.stdout.write(text)
+        except UnicodeEncodeError:
+            sys.stdout.write(text.encode(enc or "ascii", errors="replace").decode(enc or "ascii", errors="replace"))
 
 
 def _log(msg: str) -> None:
-    sys.stderr.write(f"[video_skills] {msg}\n")
+    line = f"[video_skills] {msg}\n"
+    try:
+        sys.stderr.write(line)
+    except UnicodeEncodeError:
+        enc = getattr(sys.stderr, "encoding", None) or "ascii"
+        sys.stderr.write(line.encode(enc, errors="replace").decode(enc, errors="replace"))
 
 
 def _tool_versions(ffmpeg: str | None, ffprobe: str | None, remotion_nm: Path | None) -> dict[str, str]:

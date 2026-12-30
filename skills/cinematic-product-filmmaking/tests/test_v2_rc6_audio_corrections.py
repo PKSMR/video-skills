@@ -341,6 +341,28 @@ class TestRC6AudioCorrections(unittest.TestCase):
             with self.assertRaises(SecurityBoundaryError):
                 ensure_within_root(Path(short_td), Path(short_td) / ".." / "escape.json")
 
+    def test_cli_unicode_json_emission_under_cp1252_locale(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            ws = Path(td) / "work space テスト"
+            ws.mkdir(parents=True)
+            proj = ws / "film.project.json"
+            env = os.environ.copy()
+            env["PYTHONPATH"] = str(SKILL_ROOT)
+            env["PYTHONIOENCODING"] = "cp1252"
+            env.pop("PYTHONUTF8", None)
+            r = subprocess.run(
+                [
+                    sys.executable, "-m", "video_skills", "init",
+                    "--project", str(proj), "--workspace", str(ws),
+                    "--project-id", "cp1252_test", "--title", "テスト Film",
+                ],
+                capture_output=True, text=True, timeout=30, env=env,
+            )
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            parsed = json.loads(r.stdout)
+            self.assertTrue(parsed["ok"])
+            self.assertIn("テスト", parsed["project_path"])
+
 
 if __name__ == "__main__":
     unittest.main()
